@@ -8,13 +8,13 @@ Checklist bertahap untuk membangun backend **Express.js + Drizzle ORM + PostgreS
 - [x] Inisialisasi repo `podomoro-be` (`package.json`, `tsconfig.json`, `.env.example`, `.gitignore`, `drizzle.config.ts`, `vercel.json`).
 - [x] Install dependensi inti: `express`, `cors`, `helmet`, `express-rate-limit`, `zod`, `drizzle-orm`, `postgres`, `bcryptjs`, `jsonwebtoken`, `@supabase/supabase-js`, `dotenv`.
 - [x] Install devDependencies: `typescript`, `tsx`, `drizzle-kit`, `vitest`, `supertest`, `@types/*`.
-- [ ] Buat `src/config/env.ts` (validasi Zod untuk `DATABASE_URL`, `DIRECT_DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, `CORS_ORIGIN`).
-- [ ] Buat `src/config/db.ts` (Drizzle client dengan `prepare: false` agar kompatibel dengan Supabase Supavisor Transaction Pooler port `6543`).
-- [ ] Buat `src/app.ts`, `src/index.ts` (local dev), `api/index.ts`, dan `vercel.json` (Serverless routing).
-- [ ] Buat `src/utils/appError.ts`, `src/utils/response.ts`, dan `src/middlewares/errorHandler.ts`.
-- [ ] Implementasikan seluruh 22 tabel Drizzle di `src/db/schema/` sesuai `schema.md` (termasuk `DECIMAL(15,4)`, `DECIMAL(15,2)`, unique constraints, dan indexes).
-- [ ] Jalankan `npm run db:generate` dan `npm run db:migrate` ke PostgreSQL lokal.
-- [ ] Buat `src/db/seed.ts` untuk data demo `PODOMORO TK` (3 cabang, 5 akun demo, produk awal) dan pastikan `GET /api/v1/health` mengembalikan `200 OK`.
+- [x] Buat `src/config/env.ts` (validasi Zod untuk `DATABASE_URL`, `DIRECT_DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, `CORS_ORIGIN`).
+- [x] Buat `src/config/db.ts` (Drizzle client dengan `prepare: false` agar kompatibel dengan Supabase Supavisor Transaction Pooler port `6543`).
+- [x] Buat `src/app.ts`, `src/index.ts` (local dev), `api/index.ts`, dan `vercel.json` (Serverless routing).
+- [x] Buat `src/utils/appError.ts`, `src/utils/response.ts`, dan `src/middlewares/errorHandler.ts`.
+- [x] Implementasikan seluruh 22 tabel Drizzle di `src/db/schema/` sesuai `schema.md` (termasuk `DECIMAL(15,4)`, `DECIMAL(15,2)`, unique constraints, dan indexes).
+- [x] Jalankan `npm run db:generate` dan `npm run db:migrate` ke PostgreSQL lokal.
+- [x] Buat `src/db/seed.ts` untuk data demo `PODOMORO TK` (3 cabang, 5 akun demo, produk awal) dan pastikan `GET /api/v1/health` mengembalikan `200 OK`.
 
 ## Fase 2 — Auth, Device Binding, RBAC & POS Concurrency Lock
 - [ ] Implementasikan middleware `verifySupabaseJwt.ts` (validasi token Supabase Auth + pengecekan `aal2` MFA).

@@ -20,4 +20,5 @@ Dokumen ini digunakan sebagai log pengecekan fakta (*fact-check*) setiap kali AI
 | Tanggal | Fase / Scope | Klaim Perubahan | Verifikasi Nyata (Command & Hasil) | Temuan / Deviasi | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | *YYYY-MM-DD* | *Contoh: Fase 1 — Schema & Migrasi* | *22 tabel Drizzle dibuat & dimigrasi ke Postgres lokal* | *`npm run db:migrate` (exit 0), `npm run typecheck` (0 error), `GET /api/v1/health` (200)* | *Tidak ada* | `PASS` |
+| 2026-12-22 | Fase 1 — Scaffold, Config, Schema & Seed | 22 tabel Drizzle (tanpa `opname`), migrasi SQL, `src/config/*`, `src/utils/*`, `src/middlewares/errorHandler.ts`, `src/app.ts`, `src/index.ts`, `api/index.ts`, dan `src/db/seed.ts` | `npm run typecheck` (exit 0), `npm run build` (exit 0), `Test-Path api/index.ts` (`True`), `Test-Path src/api` (`False`), `migration.sql` (22 `CREATE TABLE`, 0 `opname`) | Sempat ada `src/api/index.ts`, sudah dipindahkan ke root `api/index.ts` | `PASS` |
 | *(Tambahkan baris baru setiap selesai fase)* | | | | | |

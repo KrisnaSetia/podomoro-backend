@@ -11,6 +11,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*", "api/**/*", "drizzle.config.ts"],
+  "include": ["src/**/*", "api/**/*", "drizzle.config.ts", "api"],
   "exclude": ["node_modules", "dist", "tests"]
 }
