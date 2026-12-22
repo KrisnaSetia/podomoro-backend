@@ -4,6 +4,11 @@ import helmet from "helmet";
 import { pgClient } from "./config/db";
 import { corsOrigins } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler";
+import { globalRateLimiter } from "./middlewares/rateLimiter";
+import { authRouter } from "./modules/auth/auth.routes";
+import { devicesRouter } from "./modules/devices/devices.routes";
+import { posLocksRouter } from "./modules/pos/posLocks.routes";
+import { storesRouter } from "./modules/stores/stores.routes";
 import { AppError } from "./utils/appError";
 import { sendSuccess } from "./utils/response";
 
@@ -35,6 +40,7 @@ export function createApp() {
   );
 
   app.use(express.json({ limit: "1mb" }));
+  app.use("/api/v1", globalRateLimiter);
 
   app.get("/api/v1/health", async (_req, res) => {
     await pgClient`SELECT 1`;
@@ -45,9 +51,10 @@ export function createApp() {
     });
   });
 
-  /*
-   ROUTE FOR EACH FEATURE WILL BE LIST IN HERE
-  */
+  app.use("/api/v1/stores", storesRouter);
+  app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/devices", devicesRouter);
+  app.use("/api/v1/pos", posLocksRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

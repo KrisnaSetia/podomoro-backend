@@ -17,23 +17,23 @@ Checklist bertahap untuk membangun backend **Express.js + Drizzle ORM + PostgreS
 - [x] Buat `src/db/seed.ts` untuk data demo `PODOMORO TK` (3 cabang, 5 akun demo, produk awal) dan pastikan `GET /api/v1/health` mengembalikan `200 OK`.
 
 ## Fase 2 — Auth, Device Binding, RBAC & POS Concurrency Lock
-- [ ] Implementasikan middleware `verifySupabaseJwt.ts` (validasi token Supabase Auth + pengecekan `aal2` MFA).
-- [ ] Implementasikan middleware `verifyDeviceAuth.ts` dan `verifyAppAuth.ts` (cek `revoked_at IS NULL` + inject `req.auth`).
-- [ ] Implementasikan `requireRole.ts` dan `rateLimiter.ts`.
-- [ ] Bangun modul `stores` & `auth` onboarding:
-  - [ ] `POST /api/v1/stores/register` (buat toko + cabang awal + akun `owner` + bind perangkat utama dengan pilihan `deviceType: 'owner_personal' | 'branch_pos'` dalam 1 transaksi).
-  - [ ] `GET /api/v1/auth/owner-context` (ambil toko, cabang, dan kuota `ownerPersonalDevicesActive` / `ownerPersonalDevicesLimit: 2`).
-- [ ] Bangun modul `devices`:
-  - [ ] `POST /api/v1/devices/bind-owner` (ikat perangkat via Owner dengan pilihan `deviceType: 'owner_personal' | 'branch_pos'`; validasi atomik kuota maks. 2 aktif `owner_personal` per toko atau tolak `409 OWNER_DEVICE_LIMIT_REACHED`).
-  - [ ] `POST /api/v1/devices/activation-codes` (generate kode 10 menit, khusus `owner`).
-  - [ ] `POST /api/v1/devices/activate` (tukar kode sekali pakai 10 menit → selalu `deviceType: 'branch_pos'` → return `deviceToken`).
-  - [ ] `GET /api/v1/devices` (filter `?branchId=&deviceType=` + kuota `owner_personal`), `DELETE /api/v1/devices/activation-codes/:id`, `POST /api/v1/devices/:deviceId/revoke` (**Remote Revoke** + bebaskan kuota `owner_personal` jika terkait + hapus POS lock perangkat tsb).
-  - [ ] `GET /api/v1/devices/me/accounts` (daftar `username` & `role` untuk Isi Cepat `/account-login`; khusus `owner_personal` hanya mengembalikan akun `owner`).
-- [ ] Bangun modul `auth` operasional:
-  - [ ] `POST /api/v1/auth/account-login` (`Device Token` + `username` + `pin` → `App JWT`; pada `owner_personal` tolak `403` untuk `admin`/`kasir`).
-  - [ ] `POST /api/v1/auth/verify-pin` & `POST /api/v1/auth/logout`.
-- [ ] Bangun **POS Branch Lock** (`/api/v1/pos/locks`, `/acquire`, `/heartbeat`, `/release`) dengan jaminan 1 user aktif per cabang (tolak `409` bila terkunci user lain, termasuk Owner).
-- [ ] Tulis integration test untuk alur Auth, kuota `owner_personal` (`409 OWNER_DEVICE_LIMIT_REACHED`) & blokir `admin`/`kasir` di `owner_personal` (`403`), Activation Code (expired/reused), Remote Revoke (`401`), dan POS Lock conflict (`409`).
+- [x] Implementasikan middleware `verifySupabaseJwt.ts` (validasi token Supabase Auth + pengecekan `aal2` MFA).
+- [x] Implementasikan middleware `verifyDeviceAuth.ts` dan `verifyAppAuth.ts` (cek `revoked_at IS NULL` + inject `req.auth`).
+- [x] Implementasikan `requireRole.ts` dan `rateLimiter.ts`.
+- [x] Bangun modul `stores` & `auth` onboarding:
+  - [x] `POST /api/v1/stores/register` (buat toko + cabang awal + akun `owner` + bind perangkat utama dengan pilihan `deviceType: 'owner_personal' | 'branch_pos'` dalam 1 transaksi).
+  - [x] `GET /api/v1/auth/owner-context` (ambil toko, cabang, dan kuota `ownerPersonalDevicesActive` / `ownerPersonalDevicesLimit: 2`).
+- [x] Bangun modul `devices`:
+  - [x] `POST /api/v1/devices/bind-owner` (ikat perangkat via Owner dengan pilihan `deviceType: 'owner_personal' | 'branch_pos'`; validasi atomik kuota maks. 2 aktif `owner_personal` per toko atau tolak `409 OWNER_DEVICE_LIMIT_REACHED`).
+  - [x] `POST /api/v1/devices/activation-codes` (generate kode 10 menit, khusus `owner`).
+  - [x] `POST /api/v1/devices/activate` (tukar kode sekali pakai 10 menit → selalu `deviceType: 'branch_pos'` → return `deviceToken`).
+  - [x] `GET /api/v1/devices` (filter `?branchId=&deviceType=` + kuota `owner_personal`), `DELETE /api/v1/devices/activation-codes/:id`, `POST /api/v1/devices/:deviceId/revoke` (**Remote Revoke** + bebaskan kuota `owner_personal` jika terkait + hapus POS lock perangkat tsb).
+  - [x] `GET /api/v1/devices/me/accounts` (daftar `username` & `role` untuk Isi Cepat `/account-login`; khusus `owner_personal` hanya mengembalikan akun `owner`).
+- [x] Bangun modul `auth` operasional:
+  - [x] `POST /api/v1/auth/account-login` (`Device Token` + `username` + `pin` → `App JWT`; pada `owner_personal` tolak `403` untuk `admin`/`kasir`).
+  - [x] `POST /api/v1/auth/verify-pin` & `POST /api/v1/auth/logout`.
+- [x] Bangun **POS Branch Lock** (`/api/v1/pos/locks`, `/acquire`, `/heartbeat`, `/release`) dengan jaminan 1 user aktif per cabang (tolak `409` bila terkunci user lain, termasuk Owner).
+- [x] Tulis integration test untuk alur Auth, kuota `owner_personal` (`409 OWNER_DEVICE_LIMIT_REACHED`) & blokir `admin`/`kasir` di `owner_personal` (`403`), Activation Code (expired/reused), Remote Revoke (`401`), dan POS Lock conflict (`409`).
 
 ## Fase 3 — Master Data, Upload, Inventaris & MAC
 - [ ] Bangun modul `stores` & `branches` (`GET/PATCH /store`, CRUD `/branches` minimal 1 aktif, `PATCH /branches/:id/settings`).
