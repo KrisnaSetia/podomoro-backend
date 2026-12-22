@@ -87,6 +87,10 @@ podomoro-be/
    - `kasir`: Hanya POS & read-only master terkait POS pada `req.auth.branchId`.
 4. **Device Revocation Enforcement**: Middleware `verifyAppAuth` dan `verifyDeviceAuth` wajib memeriksa `bound_devices.revoked_at IS NULL`. Jika sudah di-revoke, langsung kembalikan `401 DEVICE_REVOKED`.
 5. **Larangan Piutang**: Jangan tambahkan kolom/endpoint Piutang, Tempo, DP, atau Cicilan.
+6. **Tipe Perangkat & Kuota Owner (`owner_personal` vs `branch_pos`)**:
+   - `bound_devices.device_type` hanya bernilai `'owner_personal'` atau `'branch_pos'` (Kode Aktivasi 10 menit selalu `'branch_pos'`).
+   - Maksimal **2 perangkat aktif** (`revoked_at IS NULL`) bertipe `owner_personal` per `store_id` (cek secara atomik saat binding; tolak `409 OWNER_DEVICE_LIMIT_REACHED` bila penuh).
+   - Pada perangkat `owner_personal`, hanya role `owner` yang diizinkan muncul di `GET /devices/me/accounts` dan login di `POST /auth/account-login` (`admin`/`kasir` ditolak `403`).
 
 ---
 

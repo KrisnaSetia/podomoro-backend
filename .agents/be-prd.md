@@ -23,12 +23,12 @@ Backend **`podomoro-be`** hadir sebagai REST API terpusat yang aman, ACID-compli
 
 ## 3. Fitur Inti Backend
 1. **Onboarding & Dual-Token Auth**:
-   - Registrasi toko baru via Supabase Auth (`aal2` MFA verified) → membuat `store`, `branches`, akun `owner`, dan `bound_device` utama.
-   - Pengikatan perangkat cabang via Login Owner atau **Kode Aktivasi Sekali Pakai** (TTL 10 menit, tanpa kredensial Owner).
-   - Login operasional cabang (`/account-login`) menggunakan `Device Token` + `username` + `PIN` → menerbitkan `App JWT`.
+   - Registrasi toko baru via Supabase Auth (`aal2` MFA verified) → membuat `store`, `branches`, akun `owner`, dan `bound_device` utama (pilihan `owner_personal` atau `branch_pos`).
+   - Pengikatan perangkat melalui Login Owner (pilihan **Perangkat Pribadi Owner** maks. 2 perangkat aktif per toko atau **Perangkat Cabang**) atau **Kode Aktivasi Sekali Pakai** (TTL 10 menit, selalu `branch_pos`, tanpa kredensial Owner).
+   - Login operasional (`/account-login`) menggunakan `Device Token` + `username` + `PIN` → menerbitkan `App JWT` (pada perangkat `owner_personal`, hanya akun `owner` yang diizinkan masuk).
 2. **Manajemen Perangkat & Remote Revoke**:
-   - Monitoring daftar perangkat terikat per cabang beserta waktu terakhir aktif & status sesi.
-   - **Remote Revoke** langsung membatalkan akses perangkat (`revoked_at`) dan melepas lock POS yang dipegangnya.
+   - Monitoring daftar perangkat terikat (`owner_personal` dengan indikator kuota `X/2` & `branch_pos` per cabang) beserta waktu terakhir aktif & status sesi.
+   - **Remote Revoke** langsung membatalkan akses perangkat (`revoked_at`), membebaskan kuota `owner_personal` jika terkait, dan melepas lock POS yang dipegangnya.
 3. **POS Concurrency Lock (1 User Aktif per Cabang)**:
    - Hanya 1 sesi POS aktif diperbolehkan per `(store_id, branch_id)` pada satu waktu (termasuk Owner tidak dapat masuk jika cabang sedang digunakan).
    - Heartbeat 15 detik + auto-expire bila stale (> 45 detik) + pelepasan instan saat keluar/logout/revoke.

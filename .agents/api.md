@@ -38,6 +38,7 @@ Base URL: `/api/v1` · Content-Type: `application/json` (kecuali upload multipar
 | `404` | `NOT_FOUND` | Resource tidak ditemukan pada `store_id` aktif |
 | `409` | `CONFLICT` | Duplikat username/email/kode cabang, atau kode aktivasi sudah terpakai/kedaluwarsa |
 | `409` | `POS_BRANCH_LOCKED` | Cabang sedang memiliki 1 user aktif di POS |
+| `409` | `OWNER_DEVICE_LIMIT_REACHED` | Kuota Perangkat Pribadi Owner sudah penuh (maks. 2 perangkat aktif per toko) |
 | `429` | `RATE_LIMITED` | Terlalu banyak percobaan login / PIN / kode aktivasi |
 | `500` | `INTERNAL_ERROR` | Error server tak terduga (tanpa stack trace di production) |
 
@@ -49,19 +50,19 @@ Base URL: `/api/v1` · Content-Type: `application/json` (kecuali upload multipar
 | Method & Path | Auth / Role | Request Body (Zod) | Response `data` |
 | :--- | :--- | :--- | :--- |
 | `GET /health` | Public | — | `{ status: "ok", db: "connected", timestamp }` |
-| `POST /stores/register` | Supabase JWT (`aal2`) | `{ username: min(3), pin: /^\d{4,6}$/, ownerName, ownerEmail, ownerPhone?, storeName, logoUrl?, branches: [{ name, code?, address, phone? }].min(1) }` | `{ store, branches, owner, device, deviceToken, appToken }` |
-| `GET /auth/owner-context` | Supabase JWT (`aal2`) | — | `{ store, branches, owner }` |
-| `POST /devices/bind-owner` | Supabase JWT (`aal2`) | `{ branchId: uuid, deviceName?: string }` | `{ device, deviceToken }` |
-| `POST /devices/activate` | Public (Rate-limited) | `{ code: string, deviceName?: string }` | `{ device, deviceToken, store, branch }` |
-| `GET /devices/me/accounts` | `X-Device-Token` | — | `{ store, branch, device, accounts: [{ id, username, role }] }` *(tanpa PIN/email)* |
-| `POST /auth/account-login` | `X-Device-Token` | `{ username: string, pin: /^\d{4,6}$/ }` | `{ appToken, user, device }` |
+| `POST /stores/register` | Supabase JWT (`aal2`) | `{ username: min(3), pin: /^\d{4,6}$/, ownerName, ownerEmail, ownerPhone?, storeName, logoUrl?, deviceType?: 'owner_personal' \| 'branch_pos', branches: [{ name, code?, address, phone? }].min(1) }` | `{ store, branches, owner, device, deviceToken, appToken }` |
+| `GET /auth/owner-context` | Supabase JWT (`aal2`) | — | `{ store, branches, owner, ownerPersonalDevicesActive, ownerPersonalDevicesLimit: 2 }` |
+| `POST /devices/bind-owner` | Supabase JWT (`aal2`) | `{ branchId: uuid, deviceType?: 'owner_personal' \| 'branch_pos', deviceName?: string }` *(untuk `owner_personal`, cek kuota aktif `< 2` atau `409 OWNER_DEVICE_LIMIT_REACHED`)* | `{ device, deviceToken }` |
+| `POST /devices/activate` | Public (Rate-limited) | `{ code: string, deviceName?: string }` *(selalu `deviceType: 'branch_pos'`)* | `{ device, deviceToken, store, branch }` |
+| `GET /devices/me/accounts` | `X-Device-Token` | — | `{ store, branch, device, accounts: [{ id, username, role }] }` *(tanpa PIN/email; khusus `owner_personal` hanya mengembalikan akun `owner`)* |
+| `POST /auth/account-login` | `X-Device-Token` | `{ username: string, pin: /^\d{4,6}$/ }` *(pada `owner_personal`, tolak `403` untuk `admin`/`kasir`)* | `{ appToken, user, device }` |
 | `POST /auth/verify-pin` | App JWT | `{ pin: /^\d{4,6}$/, branchId?: uuid }` | `{ verified: true, actor: { id, fullName, role } }` |
 | `POST /auth/logout` | App JWT | — | `{ loggedOut: true }` *(sekaligus lepas POS lock)* |
 
 ### B. Manajemen Perangkat & POS Concurrency Lock
 | Method & Path | Auth / Role | Request Body (Zod) | Response `data` |
 | :--- | :--- | :--- | :--- |
-| `GET /devices` | App JWT (`owner`) | Query `?branchId=` | `{ devices: BoundDevice[] }` |
+| `GET /devices` | App JWT (`owner`) | Query `?branchId=&deviceType=` | `{ devices: BoundDevice[], ownerPersonalDevicesActive, ownerPersonalDevicesLimit: 2 }` |
 | `POST /devices/:deviceId/revoke` | App JWT (`owner`) | — | `{ revoked: true, deviceId }` |
 | `GET /devices/activation-codes` | App JWT (`owner`) | — | `{ codes: DeviceActivationCode[] }` |
 | `POST /devices/activation-codes` | App JWT (`owner`) | `{ branchId: uuid, deviceLabel?: string }` | `{ code: DeviceActivationCode }` *(TTL 10 menit)* |

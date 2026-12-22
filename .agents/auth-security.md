@@ -11,14 +11,17 @@ Digunakan **hanya** saat Owner melakukan onboarding toko baru (`POST /api/v1/sto
    - Memeriksa klaim `aal === 'aal2'` (wajib MFA). Jika masih `aal1`, kembalikan `401 MFA_REQUIRED`.
 
 ### Jalur 2 — Device Binding Token (`X-Device-Token`)
-Diterbitkan saat perangkat diikat lewat `POST /devices/bind-owner` atau `POST /devices/activate` (Kode Aktivasi 10 menit):
+Diterbitkan saat perangkat diikat lewat `POST /devices/bind-owner` (`deviceType: 'owner_personal' | 'branch_pos'`) atau `POST /devices/activate` (Kode Aktivasi 10 menit, selalu `'branch_pos'`):
 1. Server menghasilkan 32-byte random token (`crypto.randomBytes(32).toString('hex')`), mengembalikannya **1 kali** ke klien, dan hanya menyimpan hash `SHA-256` di `bound_devices.device_token_hash`.
-2. Klien menyimpan `deviceToken` secara lokal dan mengirimkannya pada header `X-Device-Token` saat membuka `/account-login` (`GET /devices/me/accounts` dan `POST /auth/account-login`).
-3. Middleware `verifyDeviceAuth` mencari `device_token_hash` dan menolak dengan `401 DEVICE_REVOKED` jika `revoked_at IS NOT NULL`.
+2. Khusus `device_type = 'owner_personal'`, server membatasi **maksimal 2 perangkat aktif (`revoked_at IS NULL`) per `store_id`** dan menolak binding baru dengan `409 OWNER_DEVICE_LIMIT_REACHED` sampai salah satu perangkat lama di-revoke.
+3. Klien menyimpan `deviceToken` secara lokal dan mengirimkannya pada header `X-Device-Token` saat membuka `/account-login` (`GET /devices/me/accounts` dan `POST /auth/account-login`).
+4. Middleware `verifyDeviceAuth` mencari `device_token_hash` dan menolak dengan `401 DEVICE_REVOKED` jika `revoked_at IS NOT NULL`.
 
 ### Jalur 3 — Account Operational Session (`App JWT`)
 Diterbitkan saat `owner`, `admin`, atau `kasir` login di `/account-login` (`POST /auth/account-login` dengan `X-Device-Token` + `username` + `pin`):
-1. Server memverifikasi `bcrypt.compare(pin, user.pin_hash)`, `user.is_active === true`, dan hak akses cabang (`owner`/`admin` boleh di semua cabang toko; `kasir` hanya di `device.branch_id`).
+1. Server memverifikasi `bcrypt.compare(pin, user.pin_hash)`, `user.is_active === true`, dan hak akses perangkat & cabang:
+   - Jika `device.device_type === 'owner_personal'`: **hanya `role === 'owner'`** yang diizinkan (`admin`/`kasir` ditolak `403` dan tidak dikembalikan di `GET /devices/me/accounts`).
+   - Jika `device.device_type === 'branch_pos'`: `owner`/`admin` boleh di semua cabang toko; `kasir` hanya di `device.branch_id`.
 2. Server menerbitkan **App JWT** (HS256, signed dengan `JWT_SECRET`, TTL `12h` atau `24h`):
    ```json
    {
