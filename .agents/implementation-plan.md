@@ -34,6 +34,7 @@ Checklist bertahap untuk membangun backend **Express.js + Drizzle ORM + PostgreS
   - [x] `POST /api/v1/auth/verify-pin` & `POST /api/v1/auth/logout`.
 - [x] Bangun **POS Branch Lock** (`/api/v1/pos/locks`, `/acquire`, `/heartbeat`, `/release`) dengan jaminan 1 user aktif per cabang (tolak `409` bila terkunci user lain, termasuk Owner).
 - [x] Tulis integration test untuk alur Auth, kuota `owner_personal` (`409 OWNER_DEVICE_LIMIT_REACHED`) & blokir `admin`/`kasir` di `owner_personal` (`403`), Activation Code (expired/reused), Remote Revoke (`401`), dan POS Lock conflict (`409`).
+- [x] Tambahkan `requestLogger.ts` (`X-Request-Id`, log ringkas di dev, structured JSON di prod, tanpa body/token) dan dokumentasi testing Bruno OpenCollection di `api-test_purnakas/` untuk 17 endpoint Fase 2.
 
 ## Fase 3 — Master Data, Upload, Inventaris & MAC
 - [ ] Bangun modul `stores` & `branches` (`GET/PATCH /store`, CRUD `/branches` minimal 1 aktif, `PATCH /branches/:id/settings`).

@@ -2,3 +2,25 @@ name: development
 variables:
   - name: baseUrl
     value: http://localhost:4000
+    description: ""
+  - name: deviceToken
+    value: ""
+    description: ""
+  - name: branchId
+    value: ""
+    description: ""
+  - name: deviceId
+    value: ""
+    description: ""
+  - name: activationCode
+    value: ""
+    description: ""
+  - name: activationCodeId
+    value: ""
+    description: ""
+  - secret: true
+    name: appToken
+    description: ""
+  - secret: true
+    name: supabaseToken
+    description: ""

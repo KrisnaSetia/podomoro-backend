@@ -10,7 +10,7 @@ export function notFoundHandler(_req: Request, res: Response): Response {
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): Response {
@@ -23,13 +23,7 @@ export function errorHandler(
       field: issue.path.map(String).join("."),
       message: issue.message,
     }));
-    return sendError(
-      res,
-      400,
-      "VALIDATION_ERROR",
-      "Invalid Input",
-      details,
-    );
+    return sendError(res, 400, "VALIDATION_ERROR", "Invalid Input", details);
   }
 
   if (
@@ -45,7 +39,7 @@ export function errorHandler(
     );
   }
 
-  console.error("[UnhandledError]", err);
+  console.error("[UnhandledError]", { requestId: req.requestId, err });
 
   const devDetails =
     env.NODE_ENV !== "production" && err instanceof Error

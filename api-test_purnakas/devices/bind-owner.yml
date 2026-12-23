@@ -1,0 +1,29 @@
+info:
+  name: bind-owner
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/devices/bind-owner"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{supabaseToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "branchId": "{{branchId}}",
+        "deviceType": "owner_personal",
+        "deviceName": "HP Owner"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
