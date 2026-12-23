@@ -1,0 +1,26 @@
+info:
+  name: activate-device
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/devices/activate"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth: none
+  body:
+    type: json
+    data: |-
+      {
+        "code": "{{activationCode}}",
+        "deviceName": "Kasir Depan C1"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

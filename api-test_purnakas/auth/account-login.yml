@@ -1,0 +1,28 @@
+info:
+  name: account-login
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/auth/account-login"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: X-Device-Token
+      value: "{{deviceToken}}"
+  auth: none
+  body:
+    type: json
+    data: |-
+      {
+        "username": "owner_podomoro",
+        "pin": "123456"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

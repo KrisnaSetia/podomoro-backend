@@ -1,0 +1,18 @@
+info:
+  name: delete-activation-code
+  type: http
+  seq: 8
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/v1/devices/activation-codes/{{activationCodeId}}"
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
