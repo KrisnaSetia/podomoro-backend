@@ -19,6 +19,7 @@ export function sendError(
   message: string,
   details?: unknown,
 ): Response {
+  res.locals.errorCode = code;
   return res.status(statusCode).json({
     ok: false,
     error: {

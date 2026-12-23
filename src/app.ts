@@ -11,11 +11,14 @@ import { posLocksRouter } from "./modules/pos/posLocks.routes";
 import { storesRouter } from "./modules/stores/stores.routes";
 import { AppError } from "./utils/appError";
 import { sendSuccess } from "./utils/response";
+import { requestLogger } from "./middlewares/requestLogger";
 
 export function createApp() {
   const app = express();
 
   app.set("trust proxy", 1);
+
+  app.use(requestLogger);
 
   app.use(helmet());
   app.use(

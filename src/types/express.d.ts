@@ -27,6 +27,7 @@ export interface AppAuthContext {
 declare global {
   namespace Express {
     interface Request {
+      requestId?: string;
       supabaseUser?: SupabaseUserContext;
       deviceAuth?: DeviceAuthContext;
       auth?: AppAuthContext;
