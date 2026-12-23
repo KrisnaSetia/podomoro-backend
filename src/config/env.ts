@@ -15,6 +15,7 @@ const envSchema = z.object({
     .min(1, "SUPABASE_SERVICE_ROLE_KEY empty"),
   JWT_SECRET: z.string().min(16, "JWT_SECRET minimum 16 characters"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  SUPABASE_STORAGE_BUCKET: z.string().min(1).default("purnakas-assets"),
 });
 
 const parsed = envSchema.safeParse(process.env);
