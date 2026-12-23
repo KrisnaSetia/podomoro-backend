@@ -1,0 +1,28 @@
+info:
+  name: upload-image
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/uploads/image"
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: multipart-form
+    data:
+      - name: folder
+        type: text
+        value: products
+      - name: file
+        type: file
+        value:
+          - ""
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -37,14 +37,15 @@ Checklist bertahap untuk membangun backend **Express.js + Drizzle ORM + PostgreS
 - [x] Tambahkan `requestLogger.ts` (`X-Request-Id`, log ringkas di dev, structured JSON di prod, tanpa body/token) dan dokumentasi testing Bruno OpenCollection di `api-test_purnakas/` untuk 17 endpoint Fase 2.
 
 ## Fase 3 — Master Data, Upload, Inventaris & MAC
-- [ ] Bangun modul `stores` & `branches` (`GET/PATCH /store`, CRUD `/branches` minimal 1 aktif, `PATCH /branches/:id/settings`).
-- [ ] Bangun modul `users` (khusus `owner`: CRUD `admin` & `kasir` hanya Username + PIN, lindungi akun `owner`, validasi PIN unik).
-- [ ] Bangun modul `uploads` (`POST /api/v1/uploads/image` validasi JPG/PNG/WEBP ≤ 200 KB → upload ke Supabase Storage).
-- [ ] Bangun modul `partners` (CRUD `supplier-companies`, `suppliers`, `customers` tanpa piutang).
-- [ ] Bangun modul `catalog` (CRUD `categories`, CRUD `products` + `product_units` + `product_variants` + `product_bundles`, wajib strip `cost_price` untuk role `kasir`).
-- [ ] Bangun modul `inventory`:
-  - [ ] `GET /api/v1/stocks`, `GET /api/v1/stock-movements`, `GET /api/v1/stock-transfers`.
-  - [ ] `POST /api/v1/stocks/receive` (penerimaan barang + kalkulasi ulang HPP **Moving Average Cost** + mutasi `penerimaan` dalam transaksi ACID).
+- [x] Bangun modul `stores` & `branches` (`GET/PATCH /store`, CRUD `/branches` minimal 1 aktif, `PATCH /branches/:id/settings`).
+- [x] Bangun modul `users` (khusus `owner`: CRUD `admin` & `kasir` hanya Username + PIN, lindungi akun `owner`, validasi PIN unik).
+- [x] Bangun modul `uploads` (`POST /api/v1/uploads/image` validasi JPG/PNG/WEBP ≤ 200 KB → upload ke Supabase Storage).
+- [x] Bangun modul `partners` (CRUD `supplier-companies`, `suppliers`, `customers` tanpa piutang).
+- [x] Bangun modul `catalog` (CRUD `categories`, CRUD `products` + `product_units` + `product_variants` + `product_bundles`, wajib strip `cost_price` untuk role `kasir`).
+- [x] Bangun modul `inventory`:
+  - [x] `GET /api/v1/stocks`, `GET /api/v1/stock-movements`, `GET /api/v1/stock-transfers`.
+  - [x] `POST /api/v1/stocks/receive` (penerimaan barang + kalkulasi ulang HPP **Moving Average Cost** + mutasi `penerimaan` dalam transaksi ACID).
+- [x] Tambahkan unit test MAC (`tests/moving-average-cost.test.ts`) dan dokumentasi testing Bruno OpenCollection di `api-test_purnakas/` untuk 35 endpoint Fase 3.
 
 ## Fase 4 — POS Checkout ACID, Revisi, Retur/Void, Offline Sync & Analytics
 - [ ] Port pure domain logic dari frontend (`pricingGuard.ts`, `inventoryMath.ts`, `unitConversion.ts`) ke `src/domain/`.

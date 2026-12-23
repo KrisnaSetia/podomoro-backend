@@ -1,0 +1,29 @@
+info:
+  name: update-branch-settings
+  type: http
+  seq: 8
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/v1/branches/{{branchId}}/settings"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "receiptPaperSize": "80mm",
+        "receiptHeaderNote": "Selamat Datang di PODOMORO TK",
+        "receiptFooterNote": "Barang yang sudah dibeli tidak dapat ditukar"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

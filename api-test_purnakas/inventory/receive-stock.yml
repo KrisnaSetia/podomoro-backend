@@ -1,0 +1,33 @@
+info:
+  name: receive-stock
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/stocks/receive"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "branchId": "{{branchId}}",
+        "productId": "{{productId}}",
+        "variantName": "",
+        "unitId": "{{unitId}}",
+        "qty": 10,
+        "purchaseTotalCost": 690000,
+        "note": "Penerimaan PO #001"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

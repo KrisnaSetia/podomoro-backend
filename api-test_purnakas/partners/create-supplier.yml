@@ -1,0 +1,33 @@
+info:
+  name: create-supplier
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/suppliers"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "companyId": "{{supplierCompanyId}}",
+        "companyName": "PT Sumber Makmur Jaya",
+        "salesName": "Pak Joko",
+        "whatsapp": "081234567891",
+        "visitDays": "Senin, Kamis",
+        "categories": ["Sembako", "Minuman"],
+        "notes": "Datang pagi jam 09.00"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
