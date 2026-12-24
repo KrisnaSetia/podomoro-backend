@@ -48,15 +48,15 @@ Checklist bertahap untuk membangun backend **Express.js + Drizzle ORM + PostgreS
 - [x] Tambahkan unit test MAC (`tests/moving-average-cost.test.ts`) dan dokumentasi testing Bruno OpenCollection di `api-test_purnakas/` untuk 35 endpoint Fase 3.
 
 ## Fase 4 — POS Checkout ACID, Revisi, Retur/Void, Offline Sync & Analytics
-- [ ] Port pure domain logic dari frontend (`pricingGuard.ts`, `inventoryMath.ts`, `unitConversion.ts`) ke `src/domain/`.
-- [ ] Implementasikan `POST /api/v1/pos/transactions`:
-  - [ ] Validasi server-side: Margin Guard, harga nego `> HPP`, diskon Kasir maks. `10%`, metode bayar hanya `tunai` / `transfer_qris`.
-  - [ ] Row lock `SELECT ... FOR UPDATE` pada `stocks`.
-  - [ ] Auto-transfer stok antar-cabang jika ada `transferRequest` (`transfer_keluar` + `transfer_masuk` + `penjualan` + insert `stock_transfers` status `BERHASIL`).
-- [ ] Implementasikan `POST /api/v1/pos/sync-batch` (FIFO berdasarkan `offline_created_at`, idempotent `ON CONFLICT (id) DO NOTHING` dengan UUID v4, catat `admin_review_flags` bila stok offline minus).
-- [ ] Implementasikan `GET /api/v1/transactions`, `POST /api/v1/transactions/:id/revise`, dan `POST /api/v1/transactions/:id/return` (wajib verifikasi PIN; stok layak jual kembali ke cabang aktif; ubah `stock_transfers` terkait menjadi `REFUND`).
-- [ ] Implementasikan `settings` (`discount-presets`, `max-custom-amount`, `admin/review-flags`) dan `analytics` (`GET /api/v1/analytics/summary`).
-- [ ] Tulis integration test ACID untuk checkout + auto-transfer, retur/void, margin guard, isolasi HPP Kasir, dan idempotency `sync-batch`.
+- [x] Port pure domain logic dari frontend (`pricingGuard.ts`, `inventoryMath.ts`, `unitConversion.ts`) ke `src/domain/`.
+- [x] Implementasikan `POST /api/v1/pos/transactions`:
+  - [x] Validasi server-side: Margin Guard, harga nego `> HPP`, diskon Kasir maks. `10%`, metode bayar hanya `tunai` / `transfer_qris`.
+  - [x] Row lock `SELECT ... FOR UPDATE` pada `stocks`.
+  - [x] Auto-transfer stok antar-cabang jika ada `transferRequest` (`transfer_keluar` + `transfer_masuk` + `penjualan` + insert `stock_transfers` status `BERHASIL`).
+- [x] Implementasikan `POST /api/v1/pos/sync-batch` (FIFO berdasarkan `offline_created_at`, idempotent `ON CONFLICT (id) DO NOTHING` dengan UUID v4, catat `admin_review_flags` bila stok offline minus).
+- [x] Implementasikan `GET /api/v1/transactions`, `POST /api/v1/transactions/:id/revise`, dan `POST /api/v1/transactions/:id/return` (wajib verifikasi PIN; stok layak jual kembali ke cabang aktif; ubah `stock_transfers` terkait menjadi `REFUND`).
+- [x] Implementasikan `settings` (`discount-presets`, `max-custom-amount`, `admin/review-flags`) dan `analytics` (`GET /api/v1/analytics/summary`).
+- [x] Tulis integration test ACID untuk checkout + auto-transfer, retur/void, margin guard, isolasi HPP Kasir, dan idempotency `sync-batch`.
 
 ## Fase 5 — Integrasi Frontend (`podomoro-trial`), Dexie.js & Deploy Vercel
 - [ ] Di frontend `podomoro-trial`: implementasikan `DexieOfflineQueue` (IndexedDB via `dexie`) menggantikan `InMemoryOfflineQueue` di `src/services/offlineQueue.ts`.

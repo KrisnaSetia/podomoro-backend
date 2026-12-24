@@ -11,6 +11,7 @@ import { posLocksRouter } from "./modules/pos/posLocks.routes";
 import { AppError } from "./utils/appError";
 import { sendSuccess } from "./utils/response";
 import { requestLogger } from "./middlewares/requestLogger";
+import { analyticsRouter } from "./modules/analytics/analytics.routes";
 import {
   categoriesRouter,
   productsRouter,
@@ -32,6 +33,14 @@ import {
 } from "./modules/stores/stores.routes";
 import { uploadsRouter } from "./modules/uploads/uploads.routes";
 import { usersRouter } from "./modules/users/users.routes";
+import {
+  adminRouter,
+  settingsRouter,
+} from "./modules/settings/settings.routes";
+import {
+  posTransactionsRouter,
+  transactionsRouter,
+} from "./modules/pos/posTransactions.routes";
 
 export function createApp() {
   const app = express();
@@ -90,6 +99,11 @@ export function createApp() {
   app.use("/api/v1/stocks", stocksRouter);
   app.use("/api/v1/stock-movements", stockMovementsRouter);
   app.use("/api/v1/stock-transfers", stockTransfersRouter);
+  app.use("/api/v1/settings", settingsRouter);
+  app.use("/api/v1/admin", adminRouter);
+  app.use("/api/v1/pos", posTransactionsRouter);
+  app.use("/api/v1/transactions", transactionsRouter);
+  app.use("/api/v1/analytics", analyticsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
