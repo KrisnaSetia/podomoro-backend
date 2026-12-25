@@ -1,0 +1,28 @@
+info:
+  name: update-customer
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/v1/customers/{{customerId}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "segment": "VIP",
+        "phone": "081355557777"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,18 @@
+info:
+  name: revoke-device
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/devices/{{deviceId}}/revoke"
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

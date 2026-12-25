@@ -1,0 +1,28 @@
+info:
+  name: create-activation-code
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/devices/activation-codes"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "branchId": "{{branchId}}",
+        "deviceLabel": "Kasir Depan C1"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

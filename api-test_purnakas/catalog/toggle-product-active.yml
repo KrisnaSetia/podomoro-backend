@@ -1,0 +1,18 @@
+info:
+  name: toggle-product-active
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/v1/products/{{productId}}/toggle-active"
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

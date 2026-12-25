@@ -1,0 +1,29 @@
+info:
+  name: update-user
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/v1/users/{{userId}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "fullName": "Budi Kasir Senior",
+        "role": "admin",
+        "pin": "333333"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

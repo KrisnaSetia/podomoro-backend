@@ -1,0 +1,42 @@
+info:
+  name: register-store
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/stores/register"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{supabaseToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "owner_baru",
+        "pin": "123456",
+        "ownerName": "Budi Santoso",
+        "ownerEmail": "owner@toko.id",
+        "ownerPhone": "081234567890",
+        "storeName": "TOKO CONTOH",
+        "deviceType": "owner_personal",
+        "deviceName": "Laptop Owner",
+        "branches": [
+          {
+            "name": "Cabang Pusat",
+            "code": "C1",
+            "address": "Jl. Raya Darmo No. 10, Surabaya",
+            "phone": "031-5550001"
+          }
+        ]
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

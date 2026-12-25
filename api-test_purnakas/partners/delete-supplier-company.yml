@@ -1,0 +1,18 @@
+info:
+  name: delete-supplier-company
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/v1/supplier-companies/{{supplierCompanyId}}"
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

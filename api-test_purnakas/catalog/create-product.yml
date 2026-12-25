@@ -1,0 +1,48 @@
+info:
+  name: create-product
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/products"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Beras Ramos 5kg",
+        "brand": "Cap Bunga",
+        "barcode": "8991234560001",
+        "categoryId": "{{categoryId}}",
+        "supplierId": "{{supplierId}}",
+        "isBulk": false,
+        "hasVariants": false,
+        "costStatus": "set",
+        "minStockBase": 10,
+        "units": [
+          {
+            "label": "Sak 5kg",
+            "shortLabel": "Sak",
+            "conversion": 1,
+            "price": 75000,
+            "costPrice": 68000,
+            "isMandatoryTemplate": true,
+            "isParentUnitRow": true
+          }
+        ],
+        "variants": [],
+        "bundles": []
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

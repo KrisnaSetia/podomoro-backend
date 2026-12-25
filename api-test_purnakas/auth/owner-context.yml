@@ -1,0 +1,18 @@
+info:
+  name: owner-context
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/auth/owner-context"
+  auth:
+    type: bearer
+    token: "{{supabaseToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,32 @@
+info:
+  name: create-branch
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/branches"
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{appToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "code": "C2",
+        "name": "Cabang Timur",
+        "city": "Surabaya",
+        "address": "Jl. Raya Merr No. 12",
+        "phone": "081299998888",
+        "isMainBranch": false
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
