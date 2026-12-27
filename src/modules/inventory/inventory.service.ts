@@ -119,6 +119,7 @@ export async function receiveStock(
             eq(products.storeId, auth.storeId),
           ),
         )
+        .for("update")
         .limit(1),
       tx
         .select({ fullName: users.fullName })
@@ -141,6 +142,23 @@ export async function receiveStock(
     if (!receiveUnit)
       throw new AppError(404, "NOT_FOUND", "Satuan produk tidak ditemukan.");
 
+    const variants = input.variantName
+      ? await tx
+          .select()
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.productId, product.id),
+              eq(productVariants.variantName, input.variantName),
+            ),
+          )
+      : [];
+    if (product.hasVariants ? !variants.length : !!input.variantName)
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Varian penerimaan tidak sesuai dengan produk.",
+      );
     const addedBase = input.qty * Number(receiveUnit.conversion);
 
     // Lock semua baris stok produk ini untuk toko aktif agar perhitungan MAC & saldo atomik
@@ -164,8 +182,9 @@ export async function receiveStock(
     const newBranchQty =
       (branchStock ? Number(branchStock.qtyBase) : 0) + addedBase;
 
-    const oldBaseCost =
-      Number(receiveUnit.costPrice) / Number(receiveUnit.conversion);
+    const oldBaseCost = variants.length
+      ? Number(variants[0].baseCost)
+      : Number(receiveUnit.costPrice) / Number(receiveUnit.conversion);
     const newBaseCost = calculateMovingAverageCost(
       totalExistingBase,
       oldBaseCost,
@@ -218,14 +237,18 @@ export async function receiveStock(
 
     for (const u of units) {
       const newUnitCost = newBaseCost * Number(u.conversion);
-      const [upd] = await tx
-        .update(productUnits)
-        .set({ costPrice: newUnitCost.toFixed(4) })
-        .where(eq(productUnits.id, u.id))
-        .returning();
+      const [upd] = variants.length
+        ? [{ ...u, costPrice: newUnitCost.toFixed(4) }]
+        : await tx
+            .update(productUnits)
+            .set({ costPrice: newUnitCost.toFixed(4) })
+            .where(eq(productUnits.id, u.id))
+            .returning();
       updatedUnits.push(upd);
 
-      const sellingPrice = Number(u.price);
+      const sellingPrice =
+        Number(variants.find((v) => v.unitId === u.id)?.price) ||
+        Number(u.price);
       if (sellingPrice > 0 && sellingPrice <= newUnitCost) {
         marginWarnings.push({
           unitId: u.id,

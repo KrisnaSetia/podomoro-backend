@@ -65,7 +65,10 @@ export const deleteSupplierCtrl = async (req: Request, res: Response) =>
   );
 
 export const listCustomersCtrl = async (req: Request, res: Response) =>
-  sendSuccess(res, await svc.listCustomers(req.auth!.storeId));
+  sendSuccess(
+    res,
+    await svc.listCustomers(req.auth!.storeId, req.auth!.role !== "kasir"),
+  );
 export const createCustomerCtrl = async (req: Request, res: Response) =>
   sendSuccess(
     res,

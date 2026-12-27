@@ -4,7 +4,7 @@ import { branches, posBranchLocks, users } from "../../db/schema";
 import type { AppAuthContext } from "../../types/express";
 import { AppError } from "../../utils/appError";
 
-const LOCK_TTL_MS = 2 * 60 * 1000;
+export const LOCK_TTL_MS = 2 * 60 * 1000;
 
 function resolveTargetBranch(auth: AppAuthContext, requestedBranchId: string) {
   return auth.role === "owner" ? requestedBranchId : auth.branchId;
@@ -22,6 +22,7 @@ export async function listPosLocks(storeId: string) {
       startedAt: posBranchLocks.startedAt,
       lastHeartbeatAt: posBranchLocks.lastHeartbeatAt,
       userName: users.fullName,
+      userRole: users.role,
     })
     .from(posBranchLocks)
     .innerJoin(users, eq(posBranchLocks.userId, users.id))
@@ -45,7 +46,14 @@ export async function acquirePosLock(
     const [branch] = await tx
       .select({ id: branches.id, name: branches.name })
       .from(branches)
-      .where(and(eq(branches.id, branchId), eq(branches.storeId, auth.storeId)))
+      .where(
+        and(
+          eq(branches.id, branchId),
+          eq(branches.storeId, auth.storeId),
+          eq(branches.isActive, true),
+        ),
+      )
+      .for("update")
       .limit(1);
 
     if (!branch) {
@@ -88,6 +96,16 @@ export async function acquirePosLock(
       );
     }
 
+    // Switching branches on a device must not leave a stale lock behind.
+    await tx
+      .delete(posBranchLocks)
+      .where(
+        and(
+          eq(posBranchLocks.storeId, auth.storeId),
+          eq(posBranchLocks.deviceId, auth.deviceId),
+          eq(posBranchLocks.userId, auth.userId),
+        ),
+      );
     const [lock] = await tx
       .insert(posBranchLocks)
       .values({

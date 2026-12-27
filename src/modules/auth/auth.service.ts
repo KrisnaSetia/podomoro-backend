@@ -156,7 +156,7 @@ export async function verifyPin(auth: AppAuthContext, input: VerifyPinInput) {
     }
   }
 
-  throw new AppError(401, "UNAUTHORIZED", "PIN tidak cocok.");
+  throw new AppError(401, "INVALID_PIN", "PIN tidak cocok.");
 }
 
 export async function logout(auth: AppAuthContext) {
