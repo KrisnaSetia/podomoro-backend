@@ -1,0 +1,10 @@
+# Keep local credentials, test clients and development artifacts out of uploads.
+.env
+.env.*
+!.env.example
+api-test_purnakas/
+.agents/
+dist/
+coverage/
+tests/
+*.log

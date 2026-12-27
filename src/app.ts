@@ -72,10 +72,17 @@ export function createApp() {
   );
 
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/v1", globalRateLimiter);
+  app.use(
+    "/api/v1",
+    (_req, res, next) => {
+      res.set("Cache-Control", "private, no-store");
+      next();
+    },
+    globalRateLimiter,
+  );
 
   app.get("/api/v1/health", async (_req, res) => {
-    await pgClient`SELECT 1`;
+    await pgClient`SELECT 1 FROM stores LIMIT 0`;
     sendSuccess(res, {
       status: "ok",
       db: "connected",
@@ -112,3 +119,4 @@ export function createApp() {
 }
 
 export const app = createApp();
+export default app;

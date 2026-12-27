@@ -23,13 +23,13 @@ REST API backend for **PurnaKas**, a multi-tenant, ACID-compliant, serverless-re
 
 | Category | Technology / Library |
 | :--- | :--- |
-| Runtime & Language | Node.js 20+, TypeScript (`strict`) |
+| Runtime & Language | Node.js 22.x, TypeScript (`strict`) |
 | Web Framework | Express 5 (`express`) |
 | ORM & Database | Drizzle ORM (`drizzle-orm`, `drizzle-kit`), `postgres` driver, PostgreSQL 16 / Supabase Postgres |
 | Auth & Security | `@supabase/supabase-js`, `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `express-rate-limit` |
 | Validation & Uploads | `zod`, `dotenv`, `multer` |
 | Dev & Testing | `tsx`, `vitest`, `supertest` |
-| Deployment | Vercel Serverless (`api/index.ts` + `vercel.json`) |
+| Deployment | Vercel Express (`src/app.ts` + `vercel.json`) |
 
 ---
 
@@ -37,12 +37,12 @@ REST API backend for **PurnaKas**, a multi-tenant, ACID-compliant, serverless-re
 
 Before running the project locally, make sure you have:
 
-1. **Node.js 20+** and **npm**.
+1. **Node.js 22.x** and **npm**.
 2. **PostgreSQL Database**:
    - **Local Development**: PostgreSQL 16 running locally (default port `5432`). Both `DATABASE_URL` and `DIRECT_DATABASE_URL` can point to the same local database.
    - **Production / Supabase PostgreSQL**:
      - `DATABASE_URL` — Supavisor Transaction Pooler connection (port `6543`) for serverless API runtime.
-     - `DIRECT_DATABASE_URL` — Direct database connection (port `5432`) for running Drizzle migrations.
+     - `DIRECT_DATABASE_URL` — Direct connection or IPv4 session pooler on port `5432` for running Drizzle migrations.
 3. **Supabase Project** — Active project with Auth and Storage enabled to obtain `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
 
 ---
@@ -62,15 +62,26 @@ All environment variables are validated at startup via Zod (`src/config/env.ts`)
 | `NODE_ENV` | No | `development` | Runtime environment (`development`, `test`, `production`) |
 | `PORT` | No | `4000` | Local HTTP server port |
 | `DATABASE_URL` | Yes | — | PostgreSQL runtime connection string (local `5432` or Supabase pooler `6543`) |
-| `DIRECT_DATABASE_URL` | No | Falls back to `DATABASE_URL` | Direct PostgreSQL connection string for `drizzle-kit` migrations (Supabase direct `5432`) |
+| `DIRECT_DATABASE_URL` | No | Falls back to `DATABASE_URL` | Direct PostgreSQL connection string for `drizzle-kit` migrations (direct or session pooler on `5432`) |
 | `SUPABASE_URL` | Yes | — | Supabase project URL |
 | `SUPABASE_ANON_KEY` | Yes | — | Supabase public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | — | Supabase service role key (server-side only) |
-| `JWT_SECRET` | Yes | — | Secret key for signing app JWTs (minimum 16 characters) |
-| `CORS_ORIGIN` | No | `http://localhost:3000` | Allowed frontend origin(s), comma-separated for multiple origins |
+| `JWT_SECRET` | Yes | — | App JWT signing secret (minimum 32 characters in production, 16 in development) |
+| `CORS_ORIGIN` | No | Localhost in development, none in production | Exact frontend origins separated by commas or semicolons |
 | `SUPABASE_STORAGE_BUCKET` | No | `purnakas-assets` | Supabase Storage bucket name for uploaded assets |
 
 > **Security note:** Never commit `.env` or hardcode any credentials in the codebase.
+
+---
+
+## Deploy the API on Vercel
+
+1. Import the backend repository at its root. Select **Express** and deploy the `ilung` branch for this release. Verify the commit on the deployment page before promoting a preview or assigning the production domain. Keep project overrides off. [Vercel's Express builder](https://vercel.com/docs/frameworks/backend/express) runs `npm run build` and loads the default export of `dist/src/app.js`. The function runs in Dublin (`dub1`) near the current Supabase project.
+2. Configure [Vercel environment variables](https://vercel.com/docs/environment-variables) for the target environment. Use separate secrets and a separate database for untrusted previews. Leave Vercel system variables enabled. The API treats `VERCEL=1` as production. Omit `PORT`, `DIRECT_DATABASE_URL` and local certificate paths.
+3. Set `DATABASE_URL` using the [Supabase transaction pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) connection string from **Connect**. Use the pooler username including the project reference, a URL-encoded password, port `6543`, and `?sslmode=verify-full&search_path=purnakas` for the existing private schema. The app verifies TLS using the bundled public Supabase Root 2021 CA and disables prepared statements. For a new database, provision the schema and run migrations separately with the matching search path and an appropriate CA on the migration host. Never seed demo data or run integration tests against a live store.
+4. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable key), `SUPABASE_SERVICE_ROLE_KEY` (server secret) and `SUPABASE_STORAGE_BUCKET`. Use a random app-specific `JWT_SECRET` of at least 32 characters. [Rotate exposed keys](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) and reset any exposed database password before going live. Keep privileged credentials out of the frontend, Git, and build logs.
+5. Set `CORS_ORIGIN` to the exact HTTPS frontend origin, for example `https://pos.example.com`. Add localhost only when needed for a local client. Wildcards and URL paths are rejected. If omitted, cross-origin browser requests with an Origin header receive 403. Configure the frontend's `VITE_API_BASE_URL` with the API origin without `/api/v1`. Redeploy the relevant project after changing variables.
+6. Verify `GET /api/v1/health` returns 200 and `data.db` equals `connected`. This checks access to the stores table without reading any rows. Confirm `GET /api/v1/branches` returns 401 without a token, then check login and image upload from the permitted UI. API rate limits apply per function instance. Use a shared rate limiter or platform rules when a global limit is required.
 
 ---
 
@@ -160,13 +171,11 @@ npm run db:seed
 
 ```text
 podomoro-be/
-├── api/
-│   └── index.ts                 # Vercel Serverless entry point
 ├── docs/
 │   └── erd.svg                  # Entity Relationship Diagram
 ├── src/
 │   ├── index.ts                 # Local development entry point (app.listen)
-│   ├── app.ts                   # Express app factory (middleware, routes, error handler)
+│   ├── app.ts                   # Express factory and default export for Vercel
 │   ├── config/
 │   │   ├── env.ts               # Zod environment validation
 │   │   ├── db.ts                # Drizzle + postgres client initialization
