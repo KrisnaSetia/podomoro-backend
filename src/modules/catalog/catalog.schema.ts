@@ -5,6 +5,7 @@ export const categorySchema = z.object({
 });
 
 const unitInputSchema = z.object({
+  id: z.string().optional(),
   label: z.string().trim().min(1).max(60),
   shortLabel: z.string().trim().min(1).max(24),
   baseReferenceLabel: z.string().trim().max(40).nullable().optional(),
@@ -17,6 +18,7 @@ const unitInputSchema = z.object({
 });
 
 const variantInputSchema = z.object({
+  id: z.string().optional(),
   unitIndex: z.number().int().min(0), // indeks ke array units[]
   variantName: z.string().trim().min(1).max(80),
   barcode: z.string().trim().max(64).nullable().optional(),
@@ -26,6 +28,7 @@ const variantInputSchema = z.object({
 });
 
 const bundleInputSchema = z.object({
+  id: z.string().optional(),
   unitIndex: z.number().int().min(0),
   label: z.string().trim().min(1).max(80),
   quantityInUnit: z.coerce.number().positive(),
@@ -35,7 +38,7 @@ const bundleInputSchema = z.object({
   costPrice: z.coerce.number().min(0).default(0),
 });
 
-export const createProductSchema = z.object({
+const productFields = z.object({
   name: z.string().trim().min(2).max(180),
   brand: z.string().trim().max(80).nullable().optional(),
   barcode: z.string().trim().max(64).nullable().optional(),
@@ -52,7 +55,27 @@ export const createProductSchema = z.object({
   bundles: z.array(bundleInputSchema).default([]),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const createProductSchema = productFields.extend({
+  initialStock: z
+    .array(
+      z.object({
+        branchId: z.string().uuid(),
+        variantName: z.string().trim().max(80).default(""),
+        qtyBase: z.number().positive(),
+      }),
+    )
+    .default([]),
+});
+
+// A partial patch must not reset flags, costs or prices through create defaults.
+export const updateProductSchema = productFields.partial().extend({
+  isBulk: z.boolean().optional(),
+  hasVariants: z.boolean().optional(),
+  costStatus: z.enum(["set", "pending"]).optional(),
+  minStockBase: z.coerce.number().min(0).optional(),
+  unitPriceMap: z.record(z.string().uuid(), z.number().positive()).optional(),
+  variantName: z.string().trim().max(80).optional(),
+});
 
 export const listProductsQuerySchema = z.object({
   search: z.string().trim().optional(),

@@ -174,7 +174,12 @@ export async function activateDevice(input: ActivateDeviceInput) {
 export async function getMyDeviceAccounts(deviceAuth: DeviceAuthContext) {
   const [[store], [branch], [device]] = await Promise.all([
     db
-      .select({ id: stores.id, name: stores.name, logoUrl: stores.logoUrl })
+      .select({
+        id: stores.id,
+        name: stores.name,
+        logoUrl: stores.logoUrl,
+        maxCustomAmount: stores.maxCustomAmount,
+      })
       .from(stores)
       .where(eq(stores.id, deviceAuth.storeId))
       .limit(1),

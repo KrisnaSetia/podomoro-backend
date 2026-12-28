@@ -18,6 +18,7 @@ import {
   stockTransfers,
   stores,
   transactions,
+  customers,
   users,
 } from "../src/db/schema";
 import { toNumber } from "../src/domain/unitConversion";
@@ -169,6 +170,7 @@ afterAll(async () => {
     await db.delete(stockMovements).where(eq(stockMovements.storeId, storeId));
     await db.delete(stocks).where(eq(stocks.storeId, storeId));
     await db.delete(transactions).where(eq(transactions.storeId, storeId));
+    await db.delete(customers).where(eq(customers.storeId, storeId));
     await db
       .delete(discountPresets)
       .where(eq(discountPresets.storeId, storeId));
@@ -382,6 +384,14 @@ describe("Fase 4 — POS Checkout ACID, Margin Guard, Retur, Sync Batch & Analyt
       .get("/api/v1/admin/review-flags")
       .set("Authorization", `Bearer ${ownerToken}`);
     expect(flagsRes.status).toBe(200);
+    const flag = flagsRes.body.data.reviewFlags.find(
+      (row: { category: string }) => row.category === "offline_stock_shortage",
+    );
+    const resolved = await request(app)
+      .patch("/api/v1/admin/review-flags/" + flag.id + "/resolve")
+      .set("Authorization", "Bearer " + ownerToken)
+      .expect(200);
+    expect(resolved.body.data.reviewFlag.resolved).toBe(true);
     expect(
       flagsRes.body.data.reviewFlags.some(
         (f: { category: string }) => f.category === "offline_stock_shortage",
@@ -402,5 +412,234 @@ describe("Fase 4 — POS Checkout ACID, Margin Guard, Retur, Sync Batch & Analyt
       .send({ amount: 75000 });
     expect(ownerRes.status).toBe(200);
     expect(ownerRes.body.data.maxCustomAmount).toBe(75000);
+  });
+});
+
+describe("Integrasi FE dan BE Fase 5A", () => {
+  const owner = () => ({ Authorization: "Bearer " + ownerToken });
+  const cashier = () => ({ Authorization: "Bearer " + kasirToken });
+  const api = "/api/v1";
+  it("menolak QRIS dan membedakan PIN salah dari sesi kedaluwarsa", async () => {
+    const pay = {
+      branchId: branch1Id,
+      amountPaid: 5000,
+      paymentMethod: "tunai",
+      pin: "999999",
+      items: [{ itemName: "Custom", isCustom: true, qty: 1, unitPrice: 5000 }],
+    };
+    const invalid = await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send(pay)
+      .expect(401);
+    expect(invalid.body.error.code).toBe("INVALID_PIN");
+    await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({ ...pay, pin: kasirPin, paymentMethod: "transfer_qris" })
+      .expect(400);
+    await request(app)
+      .post(api + "/pos/sync-batch")
+      .set(cashier())
+      .send({
+        transactions: [
+          {
+            ...pay,
+            id: crypto.randomUUID(),
+            offlineCreatedAt: new Date().toISOString(),
+            paymentMethod: "transfer_qris",
+          },
+        ],
+      })
+      .expect(400);
+  });
+  it("mencatat saldo awal, harga dan MAC serta menjaga UUID saat edit", async () => {
+    const created = await request(app)
+      .post(api + "/categories")
+      .set(owner())
+      .send({ name: "Barang tes" })
+      .expect(201);
+    const categoryId = created.body.data.category.id;
+    await request(app)
+      .patch(api + "/categories/" + categoryId)
+      .set(owner())
+      .send({ name: "Minuman tes" })
+      .expect(200);
+    const payload = {
+      name: "Teh",
+      categoryId,
+      units: [
+        {
+          label: "Botol",
+          shortLabel: "btl",
+          conversion: 1,
+          price: 5000,
+          costPrice: 2000,
+        },
+      ],
+      minStockBase: 2,
+      parentUnitConfig: { totalReferenceCost: 2000 },
+      initialStock: [{ branchId: branch1Id, qtyBase: 10 }],
+    };
+    const res = await request(app)
+      .post(api + "/products")
+      .set(owner())
+      .send(payload)
+      .expect(201);
+    const { id, units } = res.body.data.product;
+    const unitId = units[0].id;
+    const changed = await request(app)
+      .patch(api + "/products/" + id)
+      .set(owner())
+      .send({ units, name: "Teh lokal" })
+      .expect(200);
+    expect(changed.body.data.product.units[0].id).toBe(unitId);
+    const received = await request(app)
+      .post(api + "/stocks/receive")
+      .set(owner())
+      .send({
+        productId: id,
+        unitId,
+        branchId: branch1Id,
+        qty: 10,
+        purchaseTotalCost: 30000,
+      });
+    expect(received.status).toBeLessThan(300);
+    expect(Number(received.body.data.stock.qtyBase)).toBe(20);
+    expect(Number(received.body.data.updatedUnits[0].costPrice)).toBe(2500);
+    const adjusted = await request(app)
+      .patch(api + "/products/" + id)
+      .set(owner())
+      .send({ unitPriceMap: { [unitId]: 5500 } })
+      .expect(200);
+    expect(Number(adjusted.body.data.product.units[0].price)).toBe(5500);
+    expect(Number(adjusted.body.data.product.minStockBase)).toBe(2);
+    const result = await request(app)
+      .get(api + "/products?categoryId=" + categoryId)
+      .set(cashier())
+      .expect(200);
+    expect(result.body.data.products[0].categoryName).toBe("Minuman tes");
+    expect(JSON.stringify(result.body)).not.toMatch(
+      /costPrice|internalUnitCost|baseCost|totalReferenceCost/,
+    );
+    await request(app)
+      .delete(api + "/categories/" + categoryId)
+      .set(owner())
+      .expect(409);
+    await request(app)
+      .post(api + "/products")
+      .set(owner())
+      .send({
+        ...payload,
+        name: "Batal",
+        initialStock: [{ branchId: crypto.randomUUID(), qtyBase: 1 }],
+      })
+      .expect(400);
+    const rollback = await request(app)
+      .get(api + "/products?search=Batal")
+      .set(owner())
+      .expect(200);
+    expect(rollback.body.data.products).toEqual([]);
+  });
+  it("mengembalikan nota yang sama saat pembayaran dikirim ulang", async () => {
+    const initialStock = await getStockQty(branch2Id);
+    const pay = {
+      id: crypto.randomUUID(),
+      branchId: branch2Id,
+      amountPaid: 15000,
+      paymentMethod: "tunai",
+      pin: ownerPin,
+      items: [{ productId, unitId, qty: 1, unitPrice: 15000 }],
+    };
+    const submit = () =>
+      request(app)
+        .post(api + "/pos/transactions")
+        .set(owner())
+        .send(pay)
+        .expect(201);
+    const first = await submit();
+    const second = await submit();
+    expect(first.body.data.transaction.receiptNumber).toBe(
+      second.body.data.transaction.receiptNumber,
+    );
+    expect(await getStockQty(branch2Id)).toBe(initialStock - 1);
+    await request(app)
+      .post(api + "/pos/transactions")
+      .set(owner())
+      .send({ ...pay, amountPaid: 17000 })
+      .expect(409);
+  });
+  it("memuat halaman berikut dan menjumlahkan belanja setelah retur", async () => {
+    const customer = await request(app)
+      .post(api + "/customers")
+      .set(owner())
+      .send({ name: "Tes belanja", originBranchId: branch1Id })
+      .expect(201);
+    const customerId = customer.body.data.customer.id;
+    const sale = await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({
+        customerId,
+        branchId: branch1Id,
+        amountPaid: 10000,
+        paymentMethod: "tunai",
+        pin: kasirPin,
+        items: [{ itemName: "Jasa", isCustom: true, qty: 2, unitPrice: 5000 }],
+      })
+      .expect(201);
+    const receipt = sale.body.data.transaction;
+    await request(app)
+      .post(api + "/transactions/" + receipt.id + "/return")
+      .set(cashier())
+      .send({
+        pin: kasirPin,
+        reason: "Uji retur",
+        items: [{ transactionItemId: receipt.items[0].id, returnQty: 1 }],
+      })
+      .expect(200);
+    const first = await request(app)
+      .get(api + "/transactions?pageSize=1")
+      .set(cashier())
+      .expect(200);
+    expect(first.body.data.nextCursor).toBe(receipt.id);
+    const next = await request(app)
+      .get(api + "/transactions")
+      .set(cashier())
+      .query({ beforeId: receipt.id, pageSize: 1 })
+      .expect(200);
+    expect(next.body.data.transactions).toHaveLength(1);
+    expect(next.body.data.transactions[0].id).not.toBe(receipt.id);
+    const buyers = await request(app)
+      .get(api + "/customers")
+      .set(owner())
+      .expect(200);
+    expect(buyers.body.data.customers[0]).toMatchObject({
+      id: customerId,
+      trxCount: 1,
+      netSpend: 5000,
+    });
+    const limited = await request(app)
+      .get(api + "/customers")
+      .set(cashier())
+      .expect(200);
+    expect(limited.body.data.customers[0]).not.toHaveProperty("netSpend");
+  });
+  it("mengembalikan laporan sesuai cabang dan waktu lokal", async () => {
+    const from = new Date(Date.now() - 86400000).toISOString();
+    const res = await request(app)
+      .get(api + "/analytics/summary")
+      .query({ from, branchId: branch1Id, metric: "qty" })
+      .set(owner())
+      .expect(200);
+    expect(res.body.data.branchComparison).toHaveLength(1);
+    expect(res.body.data.series).toHaveLength(
+      res.body.data.kpi.totalTransactions,
+    );
+    expect(res.body.data.topProducts[0].qtyBase).toBeGreaterThan(0);
+    await request(app)
+      .get(api + "/analytics/summary")
+      .set(cashier())
+      .expect(403);
   });
 });

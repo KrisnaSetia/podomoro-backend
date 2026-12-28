@@ -13,6 +13,7 @@ export const checkoutItemSchema = z.object({
   itemName: z.string().trim().min(1).max(180).optional(),
   qty: z.coerce.number().positive(),
   unitPrice: z.coerce.number().positive(),
+  weighed: z.boolean().optional(),
   isCustom: z.boolean().optional().default(false),
   isBundle: z.boolean().optional().default(false),
   isNegotiated: z.boolean().optional().default(false),
@@ -27,10 +28,15 @@ export const checkoutDiscountSchema = z.object({
   label: z.string().trim().max(120).optional(),
 });
 
+// Transfer / QRIS is paused for new payments. Keep the historic method on stored receipts.
+const availablePaymentMethod = z
+  .enum(["tunai", "transfer_qris"])
+  .refine((method) => method === "tunai", "Transfer / QRIS belum tersedia.");
+
 export const createPosTransactionSchema = z.object({
   id: z.string().uuid().optional(),
   branchId: z.string().uuid(),
-  paymentMethod: z.enum(["tunai", "transfer_qris"]),
+  paymentMethod: availablePaymentMethod,
   amountPaid: z.coerce.number().min(0),
   referenceNumber: z.string().trim().max(80).nullable().optional(),
   customerId: z.string().uuid().nullable().optional(),
@@ -40,6 +46,8 @@ export const createPosTransactionSchema = z.object({
 });
 
 export const listTransactionsQuerySchema = z.object({
+  beforeId: z.string().uuid().optional(),
+  pageSize: z.coerce.number().int().min(1).max(200).default(200),
   branchId: z.string().uuid().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
@@ -48,7 +56,7 @@ export const listTransactionsQuerySchema = z.object({
 
 export const reviseTransactionSchema = z.object({
   addedItems: z.array(checkoutItemSchema).min(1),
-  additionalPaymentMethod: z.enum(["tunai", "transfer_qris"]),
+  additionalPaymentMethod: availablePaymentMethod,
   additionalPaid: z.coerce.number().min(0),
   referenceNumber: z.string().trim().max(80).nullable().optional(),
   pin: z.string().regex(/^\d{4,6}$/, "PIN harus 4-6 digit angka."),
@@ -75,7 +83,7 @@ export const offlineSyncTransactionSchema = z.object({
   id: z.string().uuid(),
   branchId: z.string().uuid(),
   receiptNumber: z.string().trim().min(1).max(40).optional(),
-  paymentMethod: z.enum(["tunai", "transfer_qris"]),
+  paymentMethod: availablePaymentMethod,
   amountPaid: z.coerce.number().min(0),
   referenceNumber: z.string().trim().max(80).nullable().optional(),
   customerId: z.string().uuid().nullable().optional(),

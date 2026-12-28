@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
-import { and, desc, eq, gte, ilike, inArray, lte, or } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db";
 import {
   branches,
   customers,
   productBundles,
+  posBranchLocks,
   products,
   productUnits,
   productVariants,
@@ -33,6 +34,7 @@ import {
 } from "../../domain/unitConversion";
 import type { AppAuthContext, UserRole } from "../../types/express";
 import { AppError } from "../../utils/appError";
+import { LOCK_TTL_MS } from "./posLocks.service";
 import { verifyPin } from "../auth/auth.service";
 import type {
   checkoutItemSchema,
@@ -248,6 +250,20 @@ export async function resolveCheckoutItems(
       }
     }
 
+    if (raw.weighed) {
+      if (!product.isBulk || raw.isBundle)
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Barang bukan produk curah.",
+        );
+      standardUnitPrice = Math.round(
+        (standardUnitPrice * 1000) / baseUnitsPerQty,
+      );
+      internalUnitCost = (internalUnitCost * 1000) / baseUnitsPerQty;
+      baseUnitsPerQty = 1000;
+      unitLabel = "KG";
+    }
     let bundleBaseUnitsDeducted: number | undefined;
     if (raw.isBundle && raw.bundleId) {
       const [bundle] = await tx
@@ -299,7 +315,7 @@ export async function resolveCheckoutItems(
 
     const deductBaseUnits = calculateBaseUnitsDeducted({
       qty: raw.qty,
-      conversion: toNumber(unit.conversion),
+      conversion: baseUnitsPerQty,
       isBundle: raw.isBundle,
       bundleBaseUnitsDeducted,
     });
@@ -311,7 +327,7 @@ export async function resolveCheckoutItems(
       variantName,
       itemName: product.name,
       unitLabel,
-      unitConversion: toNumber(unit.conversion),
+      unitConversion: baseUnitsPerQty,
       qty: raw.qty,
       unitPrice: effectiveUnitPrice,
       standardUnitPrice,
@@ -411,6 +427,70 @@ export async function createPosTransaction(
     .limit(1);
 
   return db.transaction(async (tx) => {
+    // Repeat a confirmed receipt after a lost response without reapplying stock changes.
+    if (input.id) {
+      const [prior] = await tx
+        .select()
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.storeId, auth.storeId),
+            eq(transactions.id, input.id),
+          ),
+        )
+        .limit(1);
+      if (prior) {
+        if (
+          prior.branchId !== targetBranchId ||
+          prior.cashierUserId !== actor.id ||
+          prior.paymentMethod !== input.paymentMethod ||
+          toNumber(prior.amountPaid) !== input.amountPaid ||
+          prior.customerId !== (input.customerId ?? null)
+        )
+          throw new AppError(
+            409,
+            "CONFLICT",
+            "ID pembayaran sudah digunakan. Periksa riwayat transaksi.",
+          );
+        const items = await tx
+          .select()
+          .from(transactionItems)
+          .where(eq(transactionItems.transactionId, prior.id));
+        const transfers = await tx
+          .select()
+          .from(stockTransfers)
+          .where(
+            and(
+              eq(stockTransfers.storeId, auth.storeId),
+              eq(stockTransfers.transactionId, prior.id),
+            ),
+          );
+        return {
+          transaction: { ...prior, items: stripCostForKasir(items, auth.role) },
+          transfers,
+        };
+      }
+    }
+    const [held] = await tx
+      .select()
+      .from(posBranchLocks)
+      .where(
+        and(
+          eq(posBranchLocks.storeId, auth.storeId),
+          eq(posBranchLocks.branchId, targetBranchId),
+        ),
+      )
+      .limit(1);
+    if (
+      held &&
+      held.lastHeartbeatAt.getTime() > Date.now() - LOCK_TTL_MS &&
+      (held.deviceId !== auth.deviceId || held.userId !== auth.userId)
+    )
+      throw new AppError(
+        409,
+        "POS_BRANCH_LOCKED",
+        "Cabang sedang digunakan oleh kasir lain.",
+      );
     // 2. Validasi store, branch, dan customer (opsional)
     const [[store], [branch]] = await Promise.all([
       tx.select().from(stores).where(eq(stores.id, auth.storeId)).limit(1),
@@ -570,6 +650,7 @@ export async function createPosTransaction(
         referenceNumber: input.referenceNumber ?? null,
         revisionCount: 1,
         status: "lunas",
+        syncedAt: new Date(),
       })
       .returning();
 
@@ -786,14 +867,27 @@ export async function listTransactions(
     conds.push(eq(transactions.branchId, query.branchId));
   }
 
+  const soldAt = sql`coalesce(${transactions.offlineCreatedAt},${transactions.createdAt})`;
+  if (query.beforeId) {
+    // Read the date from the cursor row to preserve PostgreSQL sub-millisecond precision.
+    const branchGuard =
+      auth.role === "kasir"
+        ? sql`and cursor_row.branch_id = ${auth.branchId}`
+        : sql``;
+    conds.push(sql`(${soldAt}, ${transactions.id}) < (
+      select coalesce(cursor_row.offline_created_at,cursor_row.created_at), cursor_row.id
+      from ${transactions} as cursor_row where cursor_row.id = ${query.beforeId}
+      and cursor_row.store_id = ${auth.storeId} ${branchGuard}
+    )`);
+  }
   if (query.from) {
-    conds.push(gte(transactions.createdAt, new Date(query.from)));
+    conds.push(gte(soldAt, new Date(query.from).toISOString()));
   }
   if (query.to) {
     const toDate = /^\d{4}-\d{2}-\d{2}$/.test(query.to)
       ? new Date(`${query.to}T23:59:59.999Z`)
       : new Date(query.to);
-    conds.push(lte(transactions.createdAt, toDate));
+    conds.push(lte(soldAt, toDate.toISOString()));
   }
   if (query.search) {
     const q = `%${query.search}%`;
@@ -809,12 +903,14 @@ export async function listTransactions(
     .select()
     .from(transactions)
     .where(and(...conds))
-    .orderBy(desc(transactions.createdAt))
-    .limit(200);
+    .orderBy(desc(soldAt), desc(transactions.id))
+    .limit(query.pageSize + 1);
 
   if (rows.length === 0) {
-    return { transactions: [] };
+    return { transactions: [], nextCursor: null };
   }
+  const hasMore = rows.length > query.pageSize;
+  if (hasMore) rows.pop();
 
   const txIds = rows.map((r) => r.id);
   const [allItems, allReturns] = await Promise.all([
@@ -844,6 +940,7 @@ export async function listTransactions(
   }
 
   return {
+    nextCursor: hasMore ? rows[rows.length - 1].id : null,
     transactions: rows.map((row) => ({
       ...row,
       items: stripCostForKasir(itemsByTx.get(row.id) ?? [], auth.role),
@@ -912,6 +1009,12 @@ export async function reviseTransaction(
       throw new AppError(404, "NOT_FOUND", "Toko atau cabang tidak ditemukan.");
     }
 
+    if (input.addedItems.some((i) => i.transferRequest))
+      throw new AppError(
+        400,
+        "BUSINESS_RULE_VIOLATION",
+        "Transfer antar-cabang hanya tersedia untuk nota baru.",
+      );
     const resolvedAdded = await resolveCheckoutItems(
       tx,
       auth.storeId,
@@ -1372,6 +1475,31 @@ export async function syncBatchTransactions(
           maxCustomAmount: number;
         }[] = [];
 
+        const [prior] = await tx
+          .select({
+            branchId: transactions.branchId,
+            cashierUserId: transactions.cashierUserId,
+          })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.id, payload.id),
+              eq(transactions.storeId, auth.storeId),
+            ),
+          )
+          .limit(1);
+        if (prior) {
+          if (
+            prior.branchId !== targetBranchId ||
+            prior.cashierUserId !== auth.userId
+          )
+            throw new AppError(
+              409,
+              "CONFLICT",
+              "Cabang atau kasir nota berbeda.",
+            );
+          return;
+        }
         const resolvedItems = await resolveCheckoutItems(
           tx,
           auth.storeId,
@@ -1398,6 +1526,41 @@ export async function syncBatchTransactions(
           payload.discount ?? null,
         );
 
+        if (
+          payload.branchId !== targetBranchId ||
+          payload.items.some((i) => i.transferRequest)
+        )
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Cabang atau transfer offline tidak valid.",
+          );
+        if (payload.customerId) {
+          const [customer] = await tx
+            .select({ id: customers.id })
+            .from(customers)
+            .where(
+              and(
+                eq(customers.id, payload.customerId),
+                eq(customers.storeId, auth.storeId),
+              ),
+            );
+          if (!customer)
+            throw new AppError(404, "NOT_FOUND", "Pelanggan tidak ditemukan.");
+        }
+        const guard = evaluateCartDiscountGuard(
+          resolvedItems.map((item) => ({ ...item, name: item.itemName })),
+          payload.discount ?? null,
+          auth.role,
+        );
+        if (!guard.allowed)
+          throw new AppError(400, "BUSINESS_RULE_VIOLATION", guard.reason);
+        if (payload.amountPaid < totals.total)
+          throw new AppError(
+            400,
+            "BUSINESS_RULE_VIOLATION",
+            "Pembayaran tidak mencukupi.",
+          );
         const receiptNumber =
           payload.receiptNumber ?? generateReceiptNumber(branch.shortCode);
         const actorName =
@@ -1436,8 +1599,21 @@ export async function syncBatchTransactions(
           .onConflictDoNothing({ target: transactions.id })
           .returning();
 
-        // Sudah pernah tersinkronisasi sebelumnya -> aman, skip mutasi stok
+        // A concurrent submission won the race. Only confirm the same scoped sale.
         if (!insertedTx) {
+          const [match] = await tx
+            .select({ id: transactions.id })
+            .from(transactions)
+            .where(
+              and(
+                eq(transactions.id, payload.id),
+                eq(transactions.storeId, auth.storeId),
+                eq(transactions.branchId, targetBranchId),
+                eq(transactions.cashierUserId, auth.userId),
+              ),
+            );
+          if (!match)
+            throw new AppError(409, "CONFLICT", "ID nota sudah digunakan.");
           return;
         }
 
@@ -1544,7 +1720,7 @@ export async function syncBatchTransactions(
     } catch (err) {
       failedIds.push({
         id: payload.id,
-        reason: err instanceof Error ? err.message : "Gagal sinkronisasi.",
+        reason: err instanceof AppError ? err.message : "Gagal sinkronisasi.",
       });
     }
   }
