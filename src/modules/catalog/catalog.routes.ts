@@ -44,3 +44,8 @@ productsRouter.patch(
   requireRole("owner", "admin"),
   ctrl.toggleProductActiveCtrl,
 );
+productsRouter.delete(
+  "/:productId",
+  requireRole("owner", "admin"),
+  ctrl.deleteProductCtrl,
+);

@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db";
 import {
@@ -6,6 +6,8 @@ import {
   branches,
   stocks,
   stockMovements,
+  stockTransfers,
+  transactionItems,
   users,
 } from "../../db/schema";
 import {
@@ -17,6 +19,7 @@ import {
 } from "../../db/schema";
 import type { UserRole } from "../../types/express";
 import { AppError } from "../../utils/appError";
+import { removeStoredImage } from "../uploads/uploads.routes";
 import type {
   categorySchema,
   createProductSchema,
@@ -258,6 +261,41 @@ export async function listProducts(
   return { products: await hydrateProducts(rows, role) };
 }
 
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "23505" || e?.cause?.code === "23505";
+}
+
+async function assertUniqueProductName(
+  tx: DbTx,
+  storeId: string,
+  name: string,
+  excludeProductId?: string,
+) {
+  const normalized = name.trim().toLowerCase();
+  const conds = [
+    eq(products.storeId, storeId),
+    sql`lower(btrim(${products.name})) = ${normalized}`,
+  ];
+  if (excludeProductId) conds.push(ne(products.id, excludeProductId));
+
+  const [dup] = await tx
+    .select({ id: products.id })
+    .from(products)
+    .where(and(...conds))
+    .limit(1);
+
+  if (dup) {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      "Nama produk sudah terdaftar di toko ini.",
+    );
+  }
+}
+
 export async function createProduct(
   storeId: string,
   input: z.infer<typeof createProductSchema>,
@@ -265,23 +303,38 @@ export async function createProduct(
 ) {
   await assertCatalogRefs(storeId, input.categoryId, input.supplierId);
   const product = await db.transaction(async (tx) => {
-    const [created] = await tx
-      .insert(products)
-      .values({
-        storeId,
-        categoryId: input.categoryId,
-        supplierId: input.supplierId ?? null,
-        barcode: input.barcode ?? null,
-        imageUrl: input.imageUrl ?? null,
-        name: input.name,
-        brand: input.brand ?? null,
-        isBulk: input.isBulk,
-        hasVariants: input.hasVariants,
-        costStatus: input.costStatus,
-        parentUnitConfig: input.parentUnitConfig ?? null,
-        minStockBase: input.minStockBase.toFixed(4),
-      })
-      .returning();
+    await assertUniqueProductName(tx, storeId, input.name);
+
+    let created: typeof products.$inferSelect;
+    try {
+      const [inserted] = await tx
+        .insert(products)
+        .values({
+          storeId,
+          categoryId: input.categoryId,
+          supplierId: input.supplierId ?? null,
+          barcode: input.barcode ?? null,
+          imageUrl: input.imageUrl ?? null,
+          name: input.name,
+          brand: input.brand ?? null,
+          isBulk: input.isBulk,
+          hasVariants: input.hasVariants,
+          costStatus: input.costStatus,
+          parentUnitConfig: input.parentUnitConfig ?? null,
+          minStockBase: input.minStockBase.toFixed(4),
+        })
+        .returning();
+      created = inserted;
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          "Nama produk sudah terdaftar di toko ini.",
+        );
+      }
+      throw err;
+    }
 
     const insertedUnits = await tx
       .insert(productUnits)
@@ -412,47 +465,66 @@ export async function updateProduct(
   storeId: string,
   productId: string,
   input: z.infer<typeof updateProductSchema>,
+  userId?: string,
 ) {
   await assertCatalogRefs(storeId, input.categoryId, input.supplierId);
-  const updated = await db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(products)
-      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-      .limit(1);
-    if (!existing)
-      throw new AppError(404, "NOT_FOUND", "Produk tidak ditemukan.");
+  const { row: updated, previousImageUrl } = await db.transaction(
+    async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(products)
+        .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+        .limit(1);
+      if (!existing)
+        throw new AppError(404, "NOT_FOUND", "Produk tidak ditemukan.");
 
-    const [row] = await tx
-      .update(products)
-      .set({
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.brand !== undefined ? { brand: input.brand } : {}),
-        ...(input.barcode !== undefined ? { barcode: input.barcode } : {}),
-        ...(input.categoryId !== undefined
-          ? { categoryId: input.categoryId }
-          : {}),
-        ...(input.supplierId !== undefined
-          ? { supplierId: input.supplierId }
-          : {}),
-        ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
-        ...(input.isBulk !== undefined ? { isBulk: input.isBulk } : {}),
-        ...(input.hasVariants !== undefined
-          ? { hasVariants: input.hasVariants }
-          : {}),
-        ...(input.costStatus !== undefined
-          ? { costStatus: input.costStatus }
-          : {}),
-        ...(input.parentUnitConfig !== undefined
-          ? { parentUnitConfig: input.parentUnitConfig }
-          : {}),
-        ...(input.minStockBase !== undefined
-          ? { minStockBase: input.minStockBase.toFixed(4) }
-          : {}),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-      .returning();
+    if (input.name !== undefined) {
+      await assertUniqueProductName(tx, storeId, input.name, productId);
+    }
+
+    let row: typeof products.$inferSelect;
+    try {
+      const [updatedRow] = await tx
+        .update(products)
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.brand !== undefined ? { brand: input.brand } : {}),
+          ...(input.barcode !== undefined ? { barcode: input.barcode } : {}),
+          ...(input.categoryId !== undefined
+            ? { categoryId: input.categoryId }
+            : {}),
+          ...(input.supplierId !== undefined
+            ? { supplierId: input.supplierId }
+            : {}),
+          ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
+          ...(input.isBulk !== undefined ? { isBulk: input.isBulk } : {}),
+          ...(input.hasVariants !== undefined
+            ? { hasVariants: input.hasVariants }
+            : {}),
+          ...(input.costStatus !== undefined
+            ? { costStatus: input.costStatus }
+            : {}),
+          ...(input.parentUnitConfig !== undefined
+            ? { parentUnitConfig: input.parentUnitConfig }
+            : {}),
+          ...(input.minStockBase !== undefined
+            ? { minStockBase: input.minStockBase.toFixed(4) }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+        .returning();
+      row = updatedRow;
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          "Nama produk sudah terdaftar di toko ini.",
+        );
+      }
+      throw err;
+    }
 
     for (const [unitId, price] of Object.entries(input.unitPriceMap ?? {})) {
       const changed = input.variantName
@@ -661,8 +733,128 @@ export async function updateProduct(
       }
     }
 
-    return row;
+    if (input.initialStock?.length) {
+      const [existingMovements, existingStocks] = await Promise.all([
+        tx
+          .select({ id: stockMovements.id })
+          .from(stockMovements)
+          .where(
+            and(
+              eq(stockMovements.storeId, storeId),
+              eq(stockMovements.productId, productId),
+            ),
+          )
+          .limit(1),
+        tx
+          .select()
+          .from(stocks)
+          .where(
+            and(eq(stocks.storeId, storeId), eq(stocks.productId, productId)),
+          )
+          .for("update"),
+      ]);
+
+      if (
+        existingMovements.length > 0 ||
+        existingStocks.some((s) => Number(s.qtyBase) !== 0)
+      ) {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          "Produk sudah memiliki riwayat stok. Gunakan Penerimaan Barang untuk menambah stok.",
+        );
+      }
+
+      const seenKeys = new Set<string>();
+      for (const stockRow of input.initialStock) {
+        const key = `${stockRow.branchId}:${stockRow.variantName}`;
+        if (seenKeys.has(key)) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Duplikat cabang atau varian pada saldo awal.",
+          );
+        }
+        seenKeys.add(key);
+      }
+
+      const [activeBranches, currentVariants, actorRows] = await Promise.all([
+        tx
+          .select({ id: branches.id })
+          .from(branches)
+          .where(and(eq(branches.storeId, storeId), eq(branches.isActive, true))),
+        tx
+          .select({ variantName: productVariants.variantName })
+          .from(productVariants)
+          .where(eq(productVariants.productId, productId)),
+        userId
+          ? tx
+              .select({ fullName: users.fullName })
+              .from(users)
+              .where(and(eq(users.storeId, storeId), eq(users.id, userId)))
+              .limit(1)
+          : Promise.resolve([]),
+      ]);
+
+      const actorName = actorRows[0]?.fullName ?? "System";
+
+      for (const stockRow of input.initialStock) {
+        if (
+          !activeBranches.some((b) => b.id === stockRow.branchId) ||
+          (row.hasVariants
+            ? !currentVariants.some(
+                (v) => v.variantName === stockRow.variantName,
+              )
+            : !!stockRow.variantName)
+        ) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Cabang atau varian saldo awal tidak sesuai.",
+          );
+        }
+
+        const qty = stockRow.qtyBase.toFixed(4);
+        const location = {
+          storeId,
+          branchId: stockRow.branchId,
+          productId,
+          variantName: stockRow.variantName,
+        };
+        const existingRow = existingStocks.find(
+          (s) =>
+            s.branchId === stockRow.branchId &&
+            s.variantName === stockRow.variantName,
+        );
+        if (existingRow) {
+          await tx
+            .update(stocks)
+            .set({ qtyBase: qty, updatedAt: new Date() })
+            .where(eq(stocks.id, existingRow.id));
+        } else {
+          await tx.insert(stocks).values({ ...location, qtyBase: qty });
+        }
+        await tx.insert(stockMovements).values({
+          ...location,
+          type: "saldo_awal",
+          deltaBase: qty,
+          balanceAfterBase: qty,
+          reference: "Saldo awal",
+          actorName,
+        });
+      }
+    }
+
+    return { row, previousImageUrl: existing.imageUrl };
   });
+
+  if (
+    input.imageUrl !== undefined &&
+    previousImageUrl &&
+    previousImageUrl !== updated.imageUrl
+  ) {
+    await removeStoredImage(storeId, "products", previousImageUrl);
+  }
 
   const [hydrated] = await hydrateProducts([updated], "owner");
   return { product: hydrated };
@@ -684,4 +876,100 @@ export async function toggleProductActive(storeId: string, productId: string) {
     .returning();
 
   return { product };
+}
+
+export async function deleteProduct(storeId: string, productId: string) {
+  const { deletedImageUrl } = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: products.id, imageUrl: products.imageUrl })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+      .for("update")
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Produk tidak ditemukan.");
+    }
+
+    const [txItems, transfers, productStocks] = await Promise.all([
+      tx
+        .select({ id: transactionItems.id })
+        .from(transactionItems)
+        .where(eq(transactionItems.productId, productId))
+        .limit(1),
+      tx
+        .select({ id: stockTransfers.id })
+        .from(stockTransfers)
+        .where(
+          and(
+            eq(stockTransfers.storeId, storeId),
+            eq(stockTransfers.productId, productId),
+          ),
+        )
+        .limit(1),
+      tx
+        .select({ id: stocks.id, qtyBase: stocks.qtyBase })
+        .from(stocks)
+        .where(and(eq(stocks.storeId, storeId), eq(stocks.productId, productId)))
+        .for("update"),
+    ]);
+
+    if (txItems.length > 0) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Produk tidak dapat dihapus permanen karena sudah pernah digunakan dalam transaksi. Gunakan fitur Nonaktifkan Produk.",
+      );
+    }
+
+    if (transfers.length > 0) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Produk tidak dapat dihapus permanen karena sudah memiliki riwayat transfer stok. Gunakan fitur Nonaktifkan Produk.",
+      );
+    }
+
+    if (productStocks.some((s) => Number(s.qtyBase) !== 0)) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Produk tidak dapat dihapus permanen karena masih memiliki stok di cabang. Gunakan fitur Nonaktifkan Produk.",
+      );
+    }
+
+    try {
+      await tx
+        .delete(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.storeId, storeId),
+            eq(stockMovements.productId, productId),
+          ),
+        );
+      await tx
+        .delete(stocks)
+        .where(
+          and(eq(stocks.storeId, storeId), eq(stocks.productId, productId)),
+        );
+      await tx
+        .delete(products)
+        .where(and(eq(products.id, productId), eq(products.storeId, storeId)));
+    } catch (e) {
+      const err = e as { code?: string; cause?: { code?: string } } | null;
+      if (err?.code === "23503" || err?.cause?.code === "23503") {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          "Produk tidak dapat dihapus permanen karena masih direferensikan oleh data lain. Gunakan fitur Nonaktifkan Produk.",
+        );
+      }
+      throw e;
+    }
+
+    return { deletedImageUrl: existing.imageUrl };
+  });
+
+  await removeStoredImage(storeId, "products", deletedImageUrl);
+  return { deleted: true };
 }

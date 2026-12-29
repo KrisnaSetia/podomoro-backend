@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "uq_products_store_lower_name" ON "products" ("store_id",lower(btrim("name")));

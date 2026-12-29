@@ -81,3 +81,40 @@ uploadsRouter.post(
     sendSuccess(res, { url: data.publicUrl }, 201);
   },
 );
+
+export function extractStorageObjectPath(
+  storeId: string,
+  folder: "logos" | "products",
+  imageUrl: string | null | undefined,
+): string | null {
+  if (!imageUrl) return null;
+  try {
+    const parsed = new URL(imageUrl);
+    const supabaseOrigin = new URL(env.SUPABASE_URL).origin;
+    if (parsed.origin !== supabaseOrigin) return null;
+    const prefix = `/storage/v1/object/public/${BUCKET}/`;
+    if (!parsed.pathname.startsWith(prefix)) return null;
+    const objectPath = decodeURIComponent(parsed.pathname.slice(prefix.length));
+    const expectedPrefix = `${storeId}/${folder}/`;
+    if (!objectPath.startsWith(expectedPrefix) || objectPath.includes("..")) {
+      return null;
+    }
+    return objectPath;
+  } catch {
+    return null;
+  }
+}
+
+export async function removeStoredImage(
+  storeId: string,
+  folder: "logos" | "products",
+  imageUrl: string | null | undefined,
+): Promise<void> {
+  const objectPath = extractStorageObjectPath(storeId, folder, imageUrl);
+  if (!objectPath) return;
+  try {
+    await supabaseAdmin.storage.from(BUCKET).remove([objectPath]);
+  } catch {
+    // Best-effort cleanup: jangan gagalkan operasi DB yang sudah commit.
+  }
+}

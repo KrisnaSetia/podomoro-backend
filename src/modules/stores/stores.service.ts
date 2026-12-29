@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { AppAuthContext } from "../../types/express";
 import { boundDevices, branches, stores, users } from "../../db/schema";
 import { AppError } from "../../utils/appError";
+import { removeStoredImage } from "../uploads/uploads.routes";
 import {
   generateDeviceToken,
   hashDeviceToken,
@@ -142,6 +143,13 @@ export async function updateStore(
   storeId: string,
   input: z.infer<typeof updateStoreSchema>,
 ) {
+  const [existing] = await db
+    .select({ id: stores.id, logoUrl: stores.logoUrl })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1);
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Toko tidak ditemukan.");
+
   if (input.storeName) {
     const [dup] = await db
       .select({ id: stores.id })
@@ -169,6 +177,15 @@ export async function updateStore(
     .returning();
 
   if (!store) throw new AppError(404, "NOT_FOUND", "Toko tidak ditemukan.");
+
+  if (
+    input.logoUrl !== undefined &&
+    existing.logoUrl &&
+    existing.logoUrl !== store.logoUrl
+  ) {
+    await removeStoredImage(storeId, "logos", existing.logoUrl);
+  }
+
   return { store };
 }
 

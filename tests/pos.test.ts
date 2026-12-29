@@ -419,24 +419,22 @@ describe("Integrasi FE dan BE Fase 5A", () => {
   const owner = () => ({ Authorization: "Bearer " + ownerToken });
   const cashier = () => ({ Authorization: "Bearer " + kasirToken });
   const api = "/api/v1";
-  it("menolak QRIS dan membedakan PIN salah dari sesi kedaluwarsa", async () => {
+  it("menolak QRIS dan memproses checkout tunai tanpa perlu input PIN ulang", async () => {
     const pay = {
       branchId: branch1Id,
       amountPaid: 5000,
       paymentMethod: "tunai",
-      pin: "999999",
       items: [{ itemName: "Custom", isCustom: true, qty: 1, unitPrice: 5000 }],
     };
-    const invalid = await request(app)
-      .post(api + "/pos/transactions")
-      .set(cashier())
-      .send(pay)
-      .expect(401);
-    expect(invalid.body.error.code).toBe("INVALID_PIN");
     await request(app)
       .post(api + "/pos/transactions")
       .set(cashier())
-      .send({ ...pay, pin: kasirPin, paymentMethod: "transfer_qris" })
+      .send(pay)
+      .expect(201);
+    await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({ ...pay, paymentMethod: "transfer_qris" })
       .expect(400);
     await request(app)
       .post(api + "/pos/sync-batch")

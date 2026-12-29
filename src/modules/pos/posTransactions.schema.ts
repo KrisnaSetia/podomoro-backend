@@ -41,7 +41,6 @@ export const createPosTransactionSchema = z.object({
   referenceNumber: z.string().trim().max(80).nullable().optional(),
   customerId: z.string().uuid().nullable().optional(),
   discount: checkoutDiscountSchema.nullable().optional(),
-  pin: z.string().regex(/^\d{4,6}$/, "PIN harus 4-6 digit angka."),
   items: z.array(checkoutItemSchema).min(1),
 });
 
@@ -59,7 +58,6 @@ export const reviseTransactionSchema = z.object({
   additionalPaymentMethod: availablePaymentMethod,
   additionalPaid: z.coerce.number().min(0),
   referenceNumber: z.string().trim().max(80).nullable().optional(),
-  pin: z.string().regex(/^\d{4,6}$/, "PIN harus 4-6 digit angka."),
 });
 
 export const returnItemSchema = z.object({
@@ -73,7 +71,6 @@ export const returnTransactionSchema = z
     isResellable: z.boolean().default(true),
     isFullVoid: z.boolean().default(false),
     items: z.array(returnItemSchema).default([]),
-    pin: z.string().regex(/^\d{4,6}$/, "PIN harus 4-6 digit angka."),
   })
   .refine((data) => data.isFullVoid || data.items.length > 0, {
     message: "Minimal 1 item retur wajib dipilih jika bukan full void.",

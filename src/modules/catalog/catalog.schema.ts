@@ -55,16 +55,14 @@ const productFields = z.object({
   bundles: z.array(bundleInputSchema).default([]),
 });
 
+const initialStockItemSchema = z.object({
+  branchId: z.string().uuid(),
+  variantName: z.string().trim().max(80).default(""),
+  qtyBase: z.number().positive(),
+});
+
 export const createProductSchema = productFields.extend({
-  initialStock: z
-    .array(
-      z.object({
-        branchId: z.string().uuid(),
-        variantName: z.string().trim().max(80).default(""),
-        qtyBase: z.number().positive(),
-      }),
-    )
-    .default([]),
+  initialStock: z.array(initialStockItemSchema).default([]),
 });
 
 // A partial patch must not reset flags, costs or prices through create defaults.
@@ -75,6 +73,7 @@ export const updateProductSchema = productFields.partial().extend({
   minStockBase: z.coerce.number().min(0).optional(),
   unitPriceMap: z.record(z.string().uuid(), z.number().positive()).optional(),
   variantName: z.string().trim().max(80).optional(),
+  initialStock: z.array(initialStockItemSchema).optional(),
 });
 
 export const listProductsQuerySchema = z.object({

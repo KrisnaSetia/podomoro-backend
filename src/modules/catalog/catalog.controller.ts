@@ -61,12 +61,21 @@ export const updateProductCtrl = async (req: Request, res: Response) =>
       req.auth!.storeId,
       uuidParam.parse(req.params.productId),
       updateProductSchema.parse(req.body),
+      req.auth!.userId,
     ),
   );
 export const toggleProductActiveCtrl = async (req: Request, res: Response) =>
   sendSuccess(
     res,
     await svc.toggleProductActive(
+      req.auth!.storeId,
+      uuidParam.parse(req.params.productId),
+    ),
+  );
+export const deleteProductCtrl = async (req: Request, res: Response) =>
+  sendSuccess(
+    res,
+    await svc.deleteProduct(
       req.auth!.storeId,
       uuidParam.parse(req.params.productId),
     ),

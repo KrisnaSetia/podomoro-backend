@@ -35,7 +35,6 @@ import {
 import type { AppAuthContext, UserRole } from "../../types/express";
 import { AppError } from "../../utils/appError";
 import { LOCK_TTL_MS } from "./posLocks.service";
-import { verifyPin } from "../auth/auth.service";
 import type {
   checkoutItemSchema,
   createPosTransactionSchema,
@@ -73,10 +72,41 @@ interface ResolvedCheckoutItem {
   transferRequestedBaseUnits: number;
 }
 
-export function generateReceiptNumber(branchShortCode: string): string {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const rand = crypto.randomBytes(3).toString("hex").toUpperCase();
-  return `INV-${branchShortCode.toUpperCase()}-${datePart}-${rand}`;
+const RECEIPT_ONLINE_FIRST_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const RECEIPT_OFFLINE_FIRST_CHARS = "23456789";
+const RECEIPT_RANDOM_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+function formatWibDateYYYYMMDD(date = new Date()): string {
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(safeDate);
+  const year = parts.find((p) => p.type === "year")?.value ?? "";
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  return `${year}${month}${day}`;
+}
+
+export function generateReceiptNumber(
+  branchShortCode: string,
+  mode: "online" | "offline" = "online",
+  now = new Date(),
+): string {
+  const code = (branchShortCode.trim() || "CB").toUpperCase();
+  const datePart = formatWibDateYYYYMMDD(now);
+  const firstAlphabet =
+    mode === "offline"
+      ? RECEIPT_OFFLINE_FIRST_CHARS
+      : RECEIPT_ONLINE_FIRST_CHARS;
+  const firstChar = firstAlphabet[crypto.randomInt(firstAlphabet.length)];
+  let rest = "";
+  for (let i = 0; i < 5; i += 1) {
+    rest += RECEIPT_RANDOM_CHARS[crypto.randomInt(RECEIPT_RANDOM_CHARS.length)];
+  }
+  return `INV-${code}-${datePart}-${firstChar}${rest}`;
 }
 
 export function generateTransferCode(): string {
@@ -408,23 +438,46 @@ export async function lockInvolvedStocks(
   return stockMap;
 }
 
+async function resolveSessionActor(auth: AppAuthContext): Promise<{
+  id: string;
+  fullName: string;
+  role: UserRole;
+}> {
+  const [user] = await db
+    .select({
+      id: users.id,
+      fullName: users.fullName,
+      role: users.role,
+      isActive: users.isActive,
+    })
+    .from(users)
+    .where(and(eq(users.id, auth.userId), eq(users.storeId, auth.storeId)))
+    .limit(1);
+
+  if (!user || !user.isActive) {
+    throw new AppError(
+      401,
+      "UNAUTHORIZED",
+      "Sesi akun tidak valid atau akun telah dinonaktifkan.",
+    );
+  }
+
+  return {
+    id: user.id,
+    fullName: user.fullName,
+    role: user.role as UserRole,
+  };
+}
+
 export async function createPosTransaction(
   auth: AppAuthContext,
   input: z.infer<typeof createPosTransactionSchema>,
 ) {
   const targetBranchId = auth.role === "owner" ? input.branchId : auth.branchId;
 
-  // 1. Verifikasi PIN aktor transaksi
-  const { actor } = await verifyPin(auth, {
-    pin: input.pin,
-    branchId: targetBranchId,
-  });
-
-  const [loggedInUser] = await db
-    .select({ fullName: users.fullName })
-    .from(users)
-    .where(and(eq(users.id, auth.userId), eq(users.storeId, auth.storeId)))
-    .limit(1);
+  // 1. Ambil aktor transaksi dari sesi login aktif (tanpa input PIN ulang)
+  const actor = await resolveSessionActor(auth);
+  const loggedInUser = { fullName: actor.fullName };
 
   return db.transaction(async (tx) => {
     // Repeat a confirmed receipt after a lost response without reapplying stock changes.
@@ -985,10 +1038,7 @@ export async function reviseTransaction(
     );
   }
 
-  const { actor } = await verifyPin(auth, {
-    pin: input.pin,
-    branchId: existingTx.branchId,
-  });
+  const actor = await resolveSessionActor(auth);
 
   return db.transaction(async (tx) => {
     const [[store], [branch]] = await Promise.all([
@@ -1218,16 +1268,8 @@ export async function returnTransaction(
     );
   }
 
-  const { actor } = await verifyPin(auth, {
-    pin: input.pin,
-    branchId: existingTx.branchId,
-  });
-
-  const [loggedInUser] = await db
-    .select({ fullName: users.fullName })
-    .from(users)
-    .where(and(eq(users.id, auth.userId), eq(users.storeId, auth.storeId)))
-    .limit(1);
+  const actor = await resolveSessionActor(auth);
+  const loggedInUser = { fullName: actor.fullName };
 
   return db.transaction(async (tx) => {
     const txItems = await tx
@@ -1562,7 +1604,12 @@ export async function syncBatchTransactions(
             "Pembayaran tidak mencukupi.",
           );
         const receiptNumber =
-          payload.receiptNumber ?? generateReceiptNumber(branch.shortCode);
+          payload.receiptNumber ??
+          generateReceiptNumber(
+            branch.shortCode,
+            "offline",
+            new Date(payload.offlineCreatedAt),
+          );
         const actorName =
           payload.cashierName ?? loggedInUser?.fullName ?? "Kasir Offline";
         const changeAmount = roundCostPrecision(
