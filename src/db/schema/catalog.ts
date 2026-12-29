@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -69,6 +70,10 @@ export const products = pgTable(
       sql`${table.costStatus} IN ('set', 'pending')`,
     ),
     index("idx_products_store_active").on(table.storeId, table.isActive),
+    uniqueIndex("uq_products_store_lower_name").on(
+      table.storeId,
+      sql`lower(btrim(${table.name}))`,
+    ),
   ],
 );
 

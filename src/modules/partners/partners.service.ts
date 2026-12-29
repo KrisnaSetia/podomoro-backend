@@ -1,9 +1,11 @@
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db";
 import {
   branches,
   customers,
+  transactions,
+  transactionReturns,
   supplierCompanies,
   suppliers,
 } from "../../db/schema";
@@ -87,24 +89,30 @@ export async function updateSupplierCompany(
   if (dup)
     throw new AppError(409, "CONFLICT", "Nama perusahaan supplier sudah ada.");
 
-  const [company] = await db
-    .update(supplierCompanies)
-    .set({ name: input.name })
-    .where(
-      and(
-        eq(supplierCompanies.id, id),
-        eq(supplierCompanies.storeId, storeId),
-        isNull(supplierCompanies.deletedAt),
-      ),
-    )
-    .returning();
-  if (!company)
-    throw new AppError(
-      404,
-      "NOT_FOUND",
-      "Perusahaan supplier tidak ditemukan.",
-    );
-  return { company };
+  return db.transaction(async (tx) => {
+    const [company] = await tx
+      .update(supplierCompanies)
+      .set({ name: input.name })
+      .where(
+        and(
+          eq(supplierCompanies.id, id),
+          eq(supplierCompanies.storeId, storeId),
+          isNull(supplierCompanies.deletedAt),
+        ),
+      )
+      .returning();
+    if (!company)
+      throw new AppError(
+        404,
+        "NOT_FOUND",
+        "Perusahaan supplier tidak ditemukan.",
+      );
+    await tx
+      .update(suppliers)
+      .set({ companyName: company.name })
+      .where(and(eq(suppliers.storeId, storeId), eq(suppliers.companyId, id)));
+    return { company };
+  });
 }
 
 export async function deleteSupplierCompany(storeId: string, id: string) {
@@ -224,13 +232,52 @@ export async function deleteSupplier(storeId: string, id: string) {
 }
 
 // --- Customers (tanpa piutang) ---
-export async function listCustomers(storeId: string) {
+export async function listCustomers(storeId: string, includeTotals = false) {
   const rows = await db
     .select()
     .from(customers)
     .where(eq(customers.storeId, storeId))
     .orderBy(asc(customers.name));
-  return { customers: rows };
+  if (!includeTotals || !rows.length) return { customers: rows };
+  // Aggregate separately from the paginated receipt list. Group refunds per receipt first.
+  const refunds = db
+    .select({
+      transactionId: transactionReturns.transactionId,
+      amount: sql<string>`sum(${transactionReturns.refundAmount})`.as(
+        "refund_total",
+      ),
+    })
+    .from(transactionReturns)
+    .innerJoin(
+      transactions,
+      eq(transactions.id, transactionReturns.transactionId),
+    )
+    .where(eq(transactions.storeId, storeId))
+    .groupBy(transactionReturns.transactionId)
+    .as("refunds");
+  const totals = await db
+    .select({
+      id: transactions.customerId,
+      trxCount: sql<number>`count(*)::int`,
+      netSpend:
+        sql<number>`sum(${transactions.total} - coalesce(${refunds.amount},0))`.mapWith(
+          Number,
+        ),
+    })
+    .from(transactions)
+    .leftJoin(refunds, eq(transactions.id, refunds.transactionId))
+    .where(
+      and(eq(transactions.storeId, storeId), ne(transactions.status, "void")),
+    )
+    .groupBy(transactions.customerId);
+  const byCustomer = new Map(totals.map((t) => [t.id, t]));
+  return {
+    customers: rows.map((c) => ({
+      ...c,
+      trxCount: byCustomer.get(c.id)?.trxCount ?? 0,
+      netSpend: byCustomer.get(c.id)?.netSpend ?? 0,
+    })),
+  };
 }
 
 export async function createCustomer(

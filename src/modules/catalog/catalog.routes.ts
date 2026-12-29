@@ -15,6 +15,11 @@ categoriesRouter.post(
   requireRole("owner", "admin"),
   ctrl.createCategoryCtrl,
 );
+categoriesRouter.patch(
+  "/:id",
+  requireRole("owner", "admin"),
+  ctrl.renameCategoryCtrl,
+);
 categoriesRouter.delete(
   "/:id",
   requireRole("owner", "admin"),
@@ -38,4 +43,9 @@ productsRouter.patch(
   "/:productId/toggle-active",
   requireRole("owner", "admin"),
   ctrl.toggleProductActiveCtrl,
+);
+productsRouter.delete(
+  "/:productId",
+  requireRole("owner", "admin"),
+  ctrl.deleteProductCtrl,
 );

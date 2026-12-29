@@ -1,7 +1,7 @@
 # AGENTS.md — Panduan Engineering Backend (`podomoro-be`)
 
 ## 1. Stack & Prinsip Utama
-- **Stack**: Node.js 20+, TypeScript (strict), Express.js, **Drizzle ORM** (`postgres` driver), Zod, PostgreSQL 16 (Local Dev) / Supabase Postgres (Prod), Deploy Vercel Serverless.
+- **Stack**: Node.js 22.x, TypeScript (strict), Express.js, **Drizzle ORM** (`postgres` driver), Zod, PostgreSQL 16 (Local Dev) / Supabase Postgres (Prod), Deploy Vercel Serverless.
 - **Prinsip**: Clean Modular Architecture (Routes → Controller → Service → Drizzle DB), ACID transaction untuk semua mutasi stok & transaksi, zero over-engineering.
 
 ---
@@ -9,11 +9,9 @@
 ## 2. Konvensi Folder
 ```text
 podomoro-be/
-├── api/
-│   └── index.ts                 # Entry point Vercel Serverless (export default app)
 ├── src/
 │   ├── index.ts                 # Entry point local dev (app.listen)
-│   ├── app.ts                   # Express app factory (cors, helmet, routes, errorHandler)
+│   ├── app.ts                   # Express app factory dan default export Vercel (dist/src/app.js)
 │   ├── config/
 │   │   ├── env.ts               # Validasi environment variables wajib via Zod
 │   │   ├── db.ts                # Inisialisasi Drizzle + postgres (prepare: false)

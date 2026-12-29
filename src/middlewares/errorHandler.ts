@@ -39,7 +39,12 @@ export function errorHandler(
     );
   }
 
-  console.error("[UnhandledError]", { requestId: req.requestId, err });
+  // Driver errors can contain SQL, parameters and personal data.
+  if (env.NODE_ENV === "production") {
+    console.error("[UnhandledError]", { requestId: req.requestId });
+  } else {
+    console.error("[UnhandledError]", { requestId: req.requestId, err });
+  }
 
   const devDetails =
     env.NODE_ENV !== "production" && err instanceof Error

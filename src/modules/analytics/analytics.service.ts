@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db";
 import { branches, transactionItems, transactions } from "../../db/schema";
@@ -21,13 +21,14 @@ export async function getAnalyticsSummary(
   storeId: string,
   query: z.infer<typeof analyticsSummaryQuerySchema>,
 ) {
+  const soldAt = sql`coalesce(${transactions.offlineCreatedAt},${transactions.createdAt})`;
   const conds = [eq(transactions.storeId, storeId)];
   if (query.branchId) conds.push(eq(transactions.branchId, query.branchId));
   if (query.from) {
-    conds.push(gte(transactions.createdAt, parseDateStart(query.from)));
+    conds.push(gte(soldAt, parseDateStart(query.from).toISOString()));
   }
   if (query.to) {
-    conds.push(lte(transactions.createdAt, parseDateEnd(query.to)));
+    conds.push(lte(soldAt, parseDateEnd(query.to).toISOString()));
   }
 
   const [storeBranches, txRows] = await Promise.all([
@@ -95,6 +96,7 @@ export async function getAnalyticsSummary(
       productId: string;
       itemName: string;
       totalQty: number;
+      qtyBase: number;
       totalRevenue: number;
       totalCost: number;
       netProfit: number;
@@ -107,6 +109,12 @@ export async function getAnalyticsSummary(
   let totalCost = 0;
   let totalDiscount = 0;
 
+  const series: {
+    branchId: string;
+    at: Date;
+    revenue: number;
+    profit: number;
+  }[] = [];
   for (const tx of activeTxs) {
     const txItems = itemsByTx.get(tx.id) ?? [];
     const txSubtotal = toNumber(tx.subtotal);
@@ -145,6 +153,7 @@ export async function getAnalyticsSummary(
             productId: item.productId,
             itemName: item.itemName,
             totalQty: 0,
+            qtyBase: 0,
             totalRevenue: 0,
             totalCost: 0,
             netProfit: 0,
@@ -153,6 +162,7 @@ export async function getAnalyticsSummary(
             existingProd.totalQty + effectiveQty,
             4,
           );
+          existingProd.qtyBase += effectiveQty * toNumber(item.baseUnitsPerQty);
           existingProd.totalRevenue += lineRevenue;
           existingProd.totalCost += lineCost;
           existingProd.netProfit =
@@ -163,6 +173,12 @@ export async function getAnalyticsSummary(
     }
 
     const txNetRev = txRegularRev + txCustomRev;
+    series.push({
+      branchId: tx.branchId,
+      at: tx.offlineCreatedAt ?? tx.createdAt,
+      revenue: txNetRev,
+      profit: txNetRev - txCost,
+    });
     totalRevenue += txNetRev;
     regularRevenue += txRegularRev;
     customRevenue += txCustomRev;
@@ -184,7 +200,11 @@ export async function getAnalyticsSummary(
   );
 
   const topProducts = Array.from(productStatsMap.values())
-    .sort((a, b) => b.totalRevenue - a.totalRevenue)
+    .sort((a, b) =>
+      query.metric === "qty"
+        ? b.qtyBase - a.qtyBase
+        : b.totalRevenue - a.totalRevenue,
+    )
     .slice(0, 10);
 
   return {
@@ -199,6 +219,7 @@ export async function getAnalyticsSummary(
       totalDiscount,
     },
     branchComparison,
+    series,
     topProducts,
   };
 }

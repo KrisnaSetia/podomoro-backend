@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "65e26268-bcc8-41b1-a86a-e378fa009ee9",
+  "prevIds": [
+    "03550752-5f08-4b3e-90ff-873c673d403e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "products",
+        "uq_products_store_lower_name"
+      ],
+      "writes": [
+        "s|idx|public.uq_products_store_lower_name",
+        "n|idx|public.uq_products_store_lower_name",
+        "e|idx|public.uq_products_store_lower_name",
+        "n|rel|public.uq_products_store_lower_name"
+      ],
+      "reads": [
+        "n|tbl|public.products",
+        "n|sch|public",
+        "n|col|public.products.store_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "products",
+        "name": "uq_products_store_lower_name",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "store_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(btrim(\"name\"))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -19,6 +19,16 @@ export const createCategoryCtrl = async (req: Request, res: Response) =>
     await svc.createCategory(req.auth!.storeId, categorySchema.parse(req.body)),
     201,
   );
+export const renameCategoryCtrl = async (req: Request, res: Response) =>
+  sendSuccess(
+    res,
+    await svc.renameCategory(
+      req.auth!.storeId,
+      uuidParam.parse(req.params.id),
+      categorySchema.parse(req.body).name,
+    ),
+  );
+
 export const deleteCategoryCtrl = async (req: Request, res: Response) =>
   sendSuccess(
     res,
@@ -40,6 +50,7 @@ export const createProductCtrl = async (req: Request, res: Response) =>
     await svc.createProduct(
       req.auth!.storeId,
       createProductSchema.parse(req.body),
+      req.auth!.userId,
     ),
     201,
   );
@@ -50,12 +61,21 @@ export const updateProductCtrl = async (req: Request, res: Response) =>
       req.auth!.storeId,
       uuidParam.parse(req.params.productId),
       updateProductSchema.parse(req.body),
+      req.auth!.userId,
     ),
   );
 export const toggleProductActiveCtrl = async (req: Request, res: Response) =>
   sendSuccess(
     res,
     await svc.toggleProductActive(
+      req.auth!.storeId,
+      uuidParam.parse(req.params.productId),
+    ),
+  );
+export const deleteProductCtrl = async (req: Request, res: Response) =>
+  sendSuccess(
+    res,
+    await svc.deleteProduct(
       req.auth!.storeId,
       uuidParam.parse(req.params.productId),
     ),
