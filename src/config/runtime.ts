@@ -66,7 +66,17 @@ export function databaseConfig(connectionString: string, serverless: boolean) {
           }
         : {}),
       ...(serverless
-        ? { max: 2, idle_timeout: 5, connect_timeout: 8, max_lifetime: 300 }
+        ? {
+            max: 6,
+            max_pipeline: 1,
+            idle_timeout: 5,
+            connect_timeout: 8,
+            query_timeout: 15,
+            queue_timeout: 10,
+            cancel_timeout: 3,
+            max_lifetime: 300,
+            fetch_types: false,
+          }
         : {}),
     },
   };

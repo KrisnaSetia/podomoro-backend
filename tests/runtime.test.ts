@@ -11,10 +11,16 @@ describe("Vercel database configuration", () => {
     expect(url.port).toBe("6543");
     expect(url.searchParams.get("search_path")).toBe("purnakas");
     expect(config.options).toMatchObject({
-      max: 2,
+      max: 6,
+      max_pipeline: 1,
       prepare: false,
       idle_timeout: 5,
       connect_timeout: 8,
+      query_timeout: 15,
+      queue_timeout: 10,
+      cancel_timeout: 3,
+      max_lifetime: 300,
+      fetch_types: false,
       ssl: { rejectUnauthorized: true, servername: url.hostname },
     });
     const ca = new X509Certificate(config.options.ssl!.ca);
