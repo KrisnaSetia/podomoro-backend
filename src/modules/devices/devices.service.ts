@@ -241,7 +241,10 @@ export async function getMyDeviceAccounts(deviceAuth: DeviceAuthContext) {
 }
 
 export async function listDevices(storeId: string, query: ListDevicesQuery) {
-  const conditions = [eq(boundDevices.storeId, storeId)];
+  const conditions = [
+    eq(boundDevices.storeId, storeId),
+    isNull(boundDevices.revokedAt),
+  ];
   if (query.branchId) {
     conditions.push(eq(boundDevices.branchId, query.branchId));
   }

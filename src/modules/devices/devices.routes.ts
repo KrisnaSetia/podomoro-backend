@@ -13,6 +13,7 @@ import {
   listActivationCodesController,
   listDevicesController,
   revokeDeviceController,
+  revokeMyDeviceController,
 } from "./devices.controller";
 
 export const devicesRouter = Router();
@@ -29,6 +30,7 @@ devicesRouter.get(
   verifyDeviceAuth,
   getMyDeviceAccountsController,
 );
+devicesRouter.post("/me/revoke", verifyDeviceAuth, revokeMyDeviceController);
 
 // Manajemen perangkat & kode aktivasi (khusus Owner)
 devicesRouter.get(

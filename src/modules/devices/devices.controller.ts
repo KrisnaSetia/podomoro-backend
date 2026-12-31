@@ -40,6 +40,14 @@ export async function getMyDeviceAccountsController(
   sendSuccess(res, result);
 }
 
+export async function revokeMyDeviceController(req: Request, res: Response) {
+  const result = await revokeDevice(
+    req.deviceAuth!.storeId,
+    req.deviceAuth!.deviceId,
+  );
+  sendSuccess(res, result);
+}
+
 export async function listDevicesController(req: Request, res: Response) {
   const query = listDevicesQuerySchema.parse(req.query);
   const result = await listDevices(req.auth!.storeId, query);
