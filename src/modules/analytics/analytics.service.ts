@@ -199,13 +199,15 @@ export async function getAnalyticsSummary(
     (a, b) => b.totalRevenue - a.totalRevenue,
   );
 
-  const topProducts = Array.from(productStatsMap.values())
-    .sort((a, b) =>
-      query.metric === "qty"
-        ? b.qtyBase - a.qtyBase
-        : b.totalRevenue - a.totalRevenue,
-    )
+  const allProductStats = Array.from(productStatsMap.values());
+  const topProductsByRevenue = [...allProductStats]
+    .sort((a, b) => b.totalRevenue - a.totalRevenue)
     .slice(0, 10);
+  const topProductsByQty = [...allProductStats]
+    .sort((a, b) => b.qtyBase - a.qtyBase)
+    .slice(0, 10);
+  const topProducts =
+    query.metric === "qty" ? topProductsByQty : topProductsByRevenue;
 
   return {
     kpi: {
@@ -221,5 +223,7 @@ export async function getAnalyticsSummary(
     branchComparison,
     series,
     topProducts,
+    topProductsByRevenue,
+    topProductsByQty,
   };
 }
