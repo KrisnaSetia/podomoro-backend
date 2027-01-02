@@ -14,6 +14,7 @@ export const checkoutItemSchema = z.object({
   qty: z.coerce.number().positive(),
   unitPrice: z.coerce.number().positive(),
   weighed: z.boolean().optional(),
+  nominalAmount: z.coerce.number().positive().nullable().optional(),
   isCustom: z.boolean().optional().default(false),
   isBundle: z.boolean().optional().default(false),
   isNegotiated: z.boolean().optional().default(false),
@@ -46,6 +47,7 @@ export const createPosTransactionSchema = z.object({
 
 export const listTransactionsQuerySchema = z.object({
   beforeId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).optional(),
   pageSize: z.coerce.number().int().min(1).max(200).default(200),
   branchId: z.string().uuid().optional(),
   from: z.string().optional(),

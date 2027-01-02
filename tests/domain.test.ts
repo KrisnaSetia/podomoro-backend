@@ -65,8 +65,8 @@ describe("inventoryMath", () => {
 });
 
 describe("pricingGuard", () => {
-  it("membulatkan harga curah 0.25kg dan 0.5kg ke kelipatan 50 terdekat ke atas", () => {
-    expect(calculateBulkWeightPrice(0.25, 14500)).toBe(3650);
+  it("menghitung harga curah secara proporsional dari harga 1 kg (pembulatan Rp 1 terdekat)", () => {
+    expect(calculateBulkWeightPrice(0.25, 14500)).toBe(3625);
     expect(calculateBulkWeightPrice(0.5, 14500)).toBe(7250);
     expect(calculateBulkWeightPrice(1, 14500)).toBe(14500);
   });

@@ -162,7 +162,10 @@ export async function getAnalyticsSummary(
             existingProd.totalQty + effectiveQty,
             4,
           );
-          existingProd.qtyBase += effectiveQty * toNumber(item.baseUnitsPerQty);
+          existingProd.qtyBase = roundCostPrecision(
+            existingProd.qtyBase + effectiveQty * toNumber(item.baseUnitsPerQty),
+            4,
+          );
           existingProd.totalRevenue += lineRevenue;
           existingProd.totalCost += lineCost;
           existingProd.netProfit =

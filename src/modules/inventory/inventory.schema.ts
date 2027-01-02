@@ -10,11 +10,15 @@ export const movementsQuerySchema = z.object({
   productId: z.string().uuid().optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(200),
 });
 
 export const transfersQuerySchema = z.object({
   status: z.enum(["BERHASIL", "REFUND"]).optional(),
   search: z.string().trim().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(200),
 });
 
 export const receiveStockSchema = z.object({

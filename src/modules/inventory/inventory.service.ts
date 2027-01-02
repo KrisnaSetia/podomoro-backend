@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../../config/db";
 import {
@@ -60,24 +60,41 @@ export async function listStockMovements(
     conds.push(gte(stockMovements.createdAt, new Date(query.from)));
   if (query.to) conds.push(lte(stockMovements.createdAt, new Date(query.to)));
 
-  const movements = await db
-    .select()
-    .from(stockMovements)
-    .where(and(...conds))
-    .orderBy(desc(stockMovements.createdAt))
-    .limit(200);
-  return { movements };
+  const whereClause = and(...conds);
+  const offset = (query.page - 1) * query.pageSize;
+
+  const [[countRow], movements] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(stockMovements)
+      .where(whereClause),
+    db
+      .select()
+      .from(stockMovements)
+      .where(whereClause)
+      .orderBy(desc(stockMovements.createdAt), desc(stockMovements.id))
+      .limit(query.pageSize)
+      .offset(offset),
+  ]);
+
+  const total = Number(countRow?.count ?? 0);
+  return {
+    movements,
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+    hasMore: offset + movements.length < total,
+  };
 }
 
 export async function listStockTransfers(
   storeId: string,
   query: z.infer<typeof transfersQuerySchema>,
 ) {
-  const conds = [eq(stockTransfers.storeId, storeId)];
-  if (query.status) conds.push(eq(stockTransfers.status, query.status));
+  const baseConds = [eq(stockTransfers.storeId, storeId)];
   if (query.search) {
     const q = `%${query.search}%`;
-    conds.push(
+    baseConds.push(
       or(
         ilike(stockTransfers.transferCode, q),
         ilike(stockTransfers.receiptNumber, q),
@@ -85,13 +102,56 @@ export async function listStockTransfers(
     );
   }
 
-  const transfers = await db
-    .select()
-    .from(stockTransfers)
-    .where(and(...conds))
-    .orderBy(desc(stockTransfers.createdAt))
-    .limit(200);
-  return { transfers };
+  const conds = [...baseConds];
+  if (query.status) conds.push(eq(stockTransfers.status, query.status));
+
+  const baseWhere = and(...baseConds);
+  const whereClause = and(...conds);
+  const offset = (query.page - 1) * query.pageSize;
+
+  const [statusRows, transfers] = await Promise.all([
+    db
+      .select({
+        status: stockTransfers.status,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(stockTransfers)
+      .where(baseWhere)
+      .groupBy(stockTransfers.status),
+    db
+      .select()
+      .from(stockTransfers)
+      .where(whereClause)
+      .orderBy(desc(stockTransfers.createdAt), desc(stockTransfers.id))
+      .limit(query.pageSize)
+      .offset(offset),
+  ]);
+
+  let berhasil = 0;
+  let refund = 0;
+  let all = 0;
+  for (const row of statusRows) {
+    const cnt = Number(row.count ?? 0);
+    all += cnt;
+    if (row.status === "BERHASIL") berhasil += cnt;
+    if (row.status === "REFUND") refund += cnt;
+  }
+
+  const total =
+    query.status === "BERHASIL"
+      ? berhasil
+      : query.status === "REFUND"
+        ? refund
+        : all;
+
+  return {
+    transfers,
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+    hasMore: offset + transfers.length < total,
+    counts: { all, berhasil, refund },
+  };
 }
 
 export async function receiveStock(
