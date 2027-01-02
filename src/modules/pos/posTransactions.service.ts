@@ -325,7 +325,38 @@ export async function resolveCheckoutItems(
     const isPendingCost =
       product.costStatus === "pending" || internalUnitCost <= 0;
 
+    let effectiveQty = raw.qty;
     let effectiveUnitPrice = standardUnitPrice;
+    let negotiatedPackPrice = raw.negotiatedPackPrice ?? null;
+
+    if (
+      raw.weighed &&
+      raw.nominalAmount !== undefined &&
+      raw.nominalAmount !== null &&
+      raw.nominalAmount > 0 &&
+      !raw.isNegotiated
+    ) {
+      if (standardUnitPrice <= 0) {
+        throw new AppError(
+          400,
+          "BUSINESS_RULE_VIOLATION",
+          `${product.name}: Harga patokan per kg belum diatur.`,
+        );
+      }
+      const nominalTotal = Math.round(raw.nominalAmount);
+      effectiveQty = Number((nominalTotal / standardUnitPrice).toFixed(3));
+      if (effectiveQty <= 0) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Nominal terlalu kecil untuk berat timbangan.",
+        );
+      }
+      effectiveUnitPrice = roundCostPrecision(nominalTotal / effectiveQty, 2);
+      standardUnitPrice = effectiveUnitPrice;
+      negotiatedPackPrice = nominalTotal;
+    }
+
     if (raw.isNegotiated) {
       const negoCheck = evaluateNegotiatedPrice(
         raw.unitPrice,
@@ -344,7 +375,7 @@ export async function resolveCheckoutItems(
     }
 
     const deductBaseUnits = calculateBaseUnitsDeducted({
-      qty: raw.qty,
+      qty: effectiveQty,
       conversion: baseUnitsPerQty,
       isBundle: raw.isBundle,
       bundleBaseUnitsDeducted,
@@ -358,19 +389,19 @@ export async function resolveCheckoutItems(
       itemName: product.name,
       unitLabel,
       unitConversion: baseUnitsPerQty,
-      qty: raw.qty,
+      qty: effectiveQty,
       unitPrice: effectiveUnitPrice,
       standardUnitPrice,
       internalUnitCost,
       baseUnitsPerQty,
       deductBaseUnits,
       isCustom: false,
-      isBulk: product.isBulk,
+      isBulk: Boolean(raw.weighed),
       isBundle: raw.isBundle,
       isNegotiated: raw.isNegotiated,
       isPendingCost,
       negotiatedPackQty: raw.negotiatedPackQty ?? null,
-      negotiatedPackPrice: raw.negotiatedPackPrice ?? null,
+      negotiatedPackPrice,
       transferFromBranchId: raw.transferRequest?.fromBranchId ?? null,
       transferRequestedBaseUnits: raw.transferRequest?.requestedBaseUnits ?? 0,
     });
@@ -952,18 +983,53 @@ export async function listTransactions(
     );
   }
 
-  const rows = await db
-    .select()
-    .from(transactions)
-    .where(and(...conds))
-    .orderBy(desc(soldAt), desc(transactions.id))
-    .limit(query.pageSize + 1);
+  const whereClause = and(...conds);
+  const usePageMode = query.page !== undefined && !query.beforeId;
+  const currentPage = query.page ?? 1;
+  const offset = usePageMode ? (currentPage - 1) * query.pageSize : 0;
+
+  let rows: (typeof transactions.$inferSelect)[];
+  let total: number | undefined;
+  let hasMore = false;
+
+  if (usePageMode) {
+    const [[countRow], pagedRows] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(transactions)
+        .where(whereClause),
+      db
+        .select()
+        .from(transactions)
+        .where(whereClause)
+        .orderBy(desc(soldAt), desc(transactions.id))
+        .limit(query.pageSize)
+        .offset(offset),
+    ]);
+    rows = pagedRows;
+    total = Number(countRow?.count ?? 0);
+    hasMore = offset + rows.length < total;
+  } else {
+    rows = await db
+      .select()
+      .from(transactions)
+      .where(whereClause)
+      .orderBy(desc(soldAt), desc(transactions.id))
+      .limit(query.pageSize + 1);
+    hasMore = rows.length > query.pageSize;
+    if (hasMore) rows.pop();
+  }
 
   if (rows.length === 0) {
-    return { transactions: [], nextCursor: null };
+    return {
+      transactions: [],
+      nextCursor: null,
+      page: currentPage,
+      pageSize: query.pageSize,
+      ...(total !== undefined ? { total } : {}),
+      hasMore: false,
+    };
   }
-  const hasMore = rows.length > query.pageSize;
-  if (hasMore) rows.pop();
 
   const txIds = rows.map((r) => r.id);
   const [allItems, allReturns] = await Promise.all([
@@ -994,6 +1060,10 @@ export async function listTransactions(
 
   return {
     nextCursor: hasMore ? rows[rows.length - 1].id : null,
+    page: currentPage,
+    pageSize: query.pageSize,
+    ...(total !== undefined ? { total } : {}),
+    hasMore,
     transactions: rows.map((row) => ({
       ...row,
       items: stripCostForKasir(itemsByTx.get(row.id) ?? [], auth.role),

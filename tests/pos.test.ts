@@ -640,4 +640,176 @@ describe("Integrasi FE dan BE Fase 5A", () => {
       .set(cashier())
       .expect(403);
   });
+
+  it("membedakan satuan jadi curah (< 1 kg) vs timbangan (weighed) pada transaksi, stok, dan analytics", async () => {
+    const [cat] = await db
+      .insert(categories)
+      .values({ storeId, name: "Curah Test" })
+      .returning();
+
+    const [bulkProd] = await db
+      .insert(products)
+      .values({
+        storeId,
+        categoryId: cat.id,
+        name: "Gula Curah Test",
+        isBulk: true,
+        hasVariants: false,
+        costStatus: "set",
+        minStockBase: "1000",
+      })
+      .returning();
+
+    const [gramUnit, quarterUnit, kgUnit] = await db
+      .insert(productUnits)
+      .values([
+        {
+          productId: bulkProd.id,
+          label: "Gram",
+          shortLabel: "gram",
+          conversion: "1",
+          price: "20.00",
+          costPrice: "10.00",
+        },
+        {
+          productId: bulkProd.id,
+          label: "1/4 kg",
+          shortLabel: "1/4kg",
+          conversion: "250",
+          price: "3000.00",
+          costPrice: "2500.00",
+        },
+        {
+          productId: bulkProd.id,
+          label: "1 kg",
+          shortLabel: "kg",
+          conversion: "1000",
+          price: "12000.00",
+          costPrice: "10000.00",
+        },
+      ])
+      .returning();
+
+    await db.insert(stocks).values({
+      storeId,
+      branchId: branch1Id,
+      productId: bulkProd.id,
+      variantName: "",
+      qtyBase: "10000",
+    });
+
+    // 1) Beli 2 Gram & 1 x 1/4 kg via Satuan Jadi (weighed: false)
+    const unitSale = await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({
+        branchId: branch1Id,
+        paymentMethod: "tunai",
+        amountPaid: 5000,
+        items: [
+          {
+            productId: bulkProd.id,
+            unitId: gramUnit.id,
+            qty: 2,
+            unitPrice: 20,
+            weighed: false,
+          },
+          {
+            productId: bulkProd.id,
+            unitId: quarterUnit.id,
+            qty: 1,
+            unitPrice: 3000,
+            weighed: false,
+          },
+        ],
+      })
+      .expect(201);
+
+    const [gramItem, quarterItem] = unitSale.body.data.transaction.items;
+    expect(gramItem.isBulk).toBe(false);
+    expect(gramItem.unitLabel).toBe("Gram");
+    expect(toNumber(gramItem.baseUnitsPerQty)).toBe(1);
+    expect(quarterItem.isBulk).toBe(false);
+    expect(quarterItem.unitLabel).toBe("1/4 kg");
+    expect(toNumber(quarterItem.baseUnitsPerQty)).toBe(250);
+
+    // 2) Beli 0.35 kg via timbangan manual (weighed: true)
+    const weighedSale = await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({
+        branchId: branch1Id,
+        paymentMethod: "tunai",
+        amountPaid: 5000,
+        items: [
+          {
+            productId: bulkProd.id,
+            unitId: kgUnit.id,
+            qty: 0.35,
+            unitPrice: 12000,
+            weighed: true,
+          },
+        ],
+      })
+      .expect(201);
+
+    const [weighedItem] = weighedSale.body.data.transaction.items;
+    expect(weighedItem.isBulk).toBe(true);
+    expect(weighedItem.unitLabel).toBe("KG");
+    expect(toNumber(weighedItem.baseUnitsPerQty)).toBe(1000);
+
+    // 3) Beli berdasarkan Nominal Rp 10.000 pada harga 12.000/kg -> 0.833 kg, total tepat Rp 10.000
+    const nominalSale = await request(app)
+      .post(api + "/pos/transactions")
+      .set(cashier())
+      .send({
+        branchId: branch1Id,
+        paymentMethod: "tunai",
+        amountPaid: 10000,
+        items: [
+          {
+            productId: bulkProd.id,
+            unitId: kgUnit.id,
+            qty: 0.833,
+            unitPrice: 12004.8,
+            weighed: true,
+            nominalAmount: 10000,
+          },
+        ],
+      })
+      .expect(201);
+
+    const [nominalItem] = nominalSale.body.data.transaction.items;
+    expect(nominalItem.isBulk).toBe(true);
+    expect(nominalItem.isNegotiated).toBe(false);
+    expect(nominalItem.unitLabel).toBe("KG");
+    expect(toNumber(nominalItem.qty)).toBe(0.833);
+    expect(toNumber(nominalItem.negotiatedPackPrice)).toBe(10000);
+    expect(toNumber(nominalSale.body.data.transaction.total)).toBe(10000);
+
+    // Total terpotong = 2 + 250 + 350 + 833 = 1435 gram -> sisa 8565 gram
+    const [stockRow] = await db
+      .select()
+      .from(stocks)
+      .where(
+        and(
+          eq(stocks.storeId, storeId),
+          eq(stocks.branchId, branch1Id),
+          eq(stocks.productId, bulkProd.id),
+        ),
+      )
+      .limit(1);
+    expect(toNumber(stockRow?.qtyBase)).toBe(8565);
+
+    // Analytics qtyBase harus tepat 1435 gram
+    const analyticsRes = await request(app)
+      .get(api + "/analytics/summary")
+      .query({ branchId: branch1Id, metric: "qty" })
+      .set(owner())
+      .expect(200);
+    const bulkStat = analyticsRes.body.data.topProductsByQty.find(
+      (p: { productId: string }) => p.productId === bulkProd.id,
+    );
+    expect(bulkStat?.qtyBase).toBe(1435);
+  });
 });
